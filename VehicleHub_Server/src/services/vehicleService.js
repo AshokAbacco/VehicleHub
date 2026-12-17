@@ -1,6 +1,8 @@
 // services/vehicleService.js
 import { prisma } from "../config/db.js";
 import { paginate } from "../utils/pagination.js";
+import { toPublicVehicle } from "../utils/vehicleDto.js";
+import { LIVE_WHERE } from "../utils/listingStatus.js";
 
 const slugify = (title = "") =>
   title
@@ -30,16 +32,9 @@ class VehicleService {
       ];
     }
 
-    // Public listing by default: only approved vehicles that are on sale.
-    // "APPROVED" / "LIVE" / no status = live listings (approve sets status AVAILABLE).
-    // Any other status (PENDING, SOLD, ...) is passed through as-is.
-    const status = String(query.status || "").toUpperCase();
-    if (!status || ["APPROVED", "AVAILABLE", "LIVE"].includes(status)) {
-      where.isApproved = true;
-      where.status = { in: ["AVAILABLE", "APPROVED"] };
-    } else if (status !== "ALL") {
-      where.status = status;
-    }
+    // Public listing: only vehicles that are on sale, whatever ?status= asks for.
+    // (Admins use /api/admin/vehicles, sellers /api/vehicles/my/listings.)
+    Object.assign(where, LIVE_WHERE);
 
     if (query.brand) where.brand = { equals: query.brand, mode: "insensitive" };
     if (query.fuelType) where.fuelType = query.fuelType;
@@ -62,11 +57,7 @@ class VehicleService {
       prisma.vehicle.count({ where }),
     ]);
 
-    // Flatten category relation to its name so the UI can filter/display it
-    const vehicles = rows.map(({ category, ...v }) => ({
-      ...v,
-      category: category?.name || v.vehicleType || null,
-    }));
+    const vehicles = rows.map((v) => toPublicVehicle(v));
 
     // `vehicles` is what SearchPage reads; `items` kept for older callers
     return { vehicles, items: vehicles, total, page, limit };
@@ -82,11 +73,7 @@ class VehicleService {
       orderBy: { createdAt: "desc" },
       include: { category: { select: { id: true, name: true } } },
     });
-    // Flatten category relation to its name (UI groups/displays by name)
-    const vehicles = rows.map(({ category, ...v }) => ({
-      ...v,
-      category: category?.name || v.vehicleType || null,
-    }));
+    const vehicles = rows.map((v) => toPublicVehicle(v));
 
     const byCategory = vehicles.reduce((groups, vehicle) => {
       const category = vehicle.category || "Other";

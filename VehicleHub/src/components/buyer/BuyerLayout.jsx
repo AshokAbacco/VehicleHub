@@ -10,6 +10,7 @@ const titleMap = {
     '/buyer/dashboard/inquiries': 'My Inquiries',
     '/buyer/dashboard/orders': 'Orders',
     '/buyer/dashboard/notifications': 'Notifications',
+    '/buyer/dashboard/messages': 'Messages',
     '/buyer/dashboard/profile': 'Profile',
     '/buyer/dashboard/settings': 'Settings',
 };

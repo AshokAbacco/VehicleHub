@@ -10,6 +10,7 @@
 // ============================================================
 import { prisma } from "../config/db.js";
 import { toPurchaseRequestDTO } from "./buyerController.js";
+import { pushToUser } from "../services/pushService.js";
 
 const ok = (res, data, message = "OK") => res.json({ success: true, message, data });
 const fail = (res, message, status = 400) => res.status(status).json({ success: false, message });
@@ -92,7 +93,19 @@ const respond = async (req, res, next, decision) => {
         },
       });
 
+    const declinedBuyers = [];
     const { row, autoDeclined } = await prisma.$transaction(async (tx) => {
+      // Claim the vehicle and the request first, so two accepts at the same time can't sell it twice
+      if (accepted) {
+        const sold = await tx.vehicle.updateMany({
+          where: { id: request.vehicleId, status: { not: "SOLD" } },
+          data: { status: "SOLD", soldAt: now, soldPrice: request.offerPrice, verificationPending: false },
+        });
+        if (!sold.count) throw Object.assign(new Error("This vehicle is already marked as sold"), { statusCode: 409 });
+      }
+      const claimed = await tx.purchaseRequest.updateMany({ where: { id: request.id, status: "PENDING" }, data: { status: decision } });
+      if (!claimed.count) throw Object.assign(new Error("This request was just cancelled or answered"), { statusCode: 409 });
+
       const row = await tx.purchaseRequest.update({
         where: { id: request.id },
         data: { status: decision, rejectReason: accepted ? null : reason, respondedAt: now },
@@ -111,11 +124,7 @@ const respond = async (req, res, next, decision) => {
 
       let autoDeclined = 0;
       if (accepted) {
-        // "Accept & Mark Sold": the vehicle is sold to this buyer
-        await tx.vehicle.update({
-          where: { id: request.vehicleId },
-          data: { status: "SOLD", soldAt: now, soldPrice: request.offerPrice },
-        });
+        // "Accept & Mark Sold": the vehicle is sold to this buyer (claimed above)
         await tx.vehicleStatusHistory.create({
           data: {
             vehicleId: request.vehicleId,
@@ -146,6 +155,7 @@ const respond = async (req, res, next, decision) => {
           );
         }
         autoDeclined = others.length;
+        declinedBuyers.push(...others.map((o) => o.buyerId));
       }
 
       await tx.activityLog.create({
@@ -160,6 +170,13 @@ const respond = async (req, res, next, decision) => {
 
       return { row, autoDeclined };
     });
+
+    const data = { screen: "requests" };
+    const car = request.vehicle?.title || "the vehicle";
+    pushToUser(request.buyerId, accepted
+      ? { title: "Request accepted", body: `The seller accepted your offer for ${car}. Open to see their contact details.`, data }
+      : { title: "Request declined", body: `The seller declined your offer for ${car}${reason ? `: ${reason}` : "."}`, data });
+    declinedBuyers.forEach((id) => pushToUser(id, { title: "Vehicle sold", body: `${car} has been sold to another buyer.`, data }));
 
     const message = accepted
       ? `Request accepted — vehicle marked as sold${autoDeclined ? `, ${autoDeclined} other request${autoDeclined === 1 ? "" : "s"} declined` : ""}`

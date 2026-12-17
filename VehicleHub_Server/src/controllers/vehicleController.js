@@ -3,9 +3,11 @@
 // VEHICLES — mounted at /api/vehicles (routes/vehicleRoutes.js)
 //
 // Public:   GET /, /homepage, /featured, /search, /filter, /:id
-// Seller / Dealer: POST /   (approved accounts; listing goes to admin approval.
+//           (seller contact, documents and hidden details are filtered — utils/vehicleDto.js toPublicVehicle)
+// Seller / Dealer: POST /   (approved accounts; live at once as "Unverified" + queued for admin verification.
 //                            A Seller may have one open listing at a time; a Dealer has no limit)
-//           PUT  /:id         (own vehicles only; a live listing goes back to approval)
+//           PUT  /:id         (own vehicles only; changing vehicle details makes it "Unverified" again,
+//                              a rejected listing stays off sale until the admin approves it)
 //           DELETE /:id, DELETE /:id/images, PATCH /:id/sold, PATCH /:id/pending (own only)
 //           GET  /my/listings, DELETE /my/listings/:id
 // Admin:    everything above for any vehicle + GET /admin/pending,
@@ -15,7 +17,8 @@ import vehicleService from "../services/vehicleService.js";
 import { sendSuccess, sendError } from "../utils/response.js";
 import { prisma } from "../config/db.js";
 import { storeUpload, deleteStoredFiles } from "../utils/storeUpload.js";
-import { toVehicleDTO, categoryEmoji } from "../utils/vehicleDto.js";
+import { toVehicleDTO, toPublicVehicle, categoryEmoji } from "../utils/vehicleDto.js";
+import { AWAITING_REVIEW_WHERE, LIVE_STATUSES, notifyAdmins } from "../utils/listingStatus.js";
 import { listingAllowance, SELLER_LIMIT_MESSAGE } from "../utils/sellerAccount.js";
 
 const isAdminUser = (user) => user?.role === "ADMIN";
@@ -158,6 +161,11 @@ const vehicleDataFromForm = (b, { partial = false } = {}) => {
   set("nocAvailable", ["nocAvailable"], toBool);
   set("numberOfKeys", ["numberOfKeys"], toInt);
 
+  // What the seller hides from buyers
+  set("hidePhone", ["hidePhone"], toBool);
+  set("hideLocation", ["hideLocation"], toBool);
+  set("hideRegistrationNumber", ["hideRegistrationNumber"], toBool);
+
   // Features: the checkbox list also drives the boolean columns
   if (!partial || b.features !== undefined) {
     const features = Array.isArray(b.features) ? b.features : b.features ? [b.features] : [];
@@ -193,6 +201,23 @@ const detailInclude = {
     },
   },
 };
+
+// Price, contact and privacy changes don't need the admin to look at the vehicle again
+const NO_REVIEW_FIELDS = new Set([
+  "price", "expectedPrice", "negotiable", "emiAvailable", "ownerName", "ownerPhone", "ownerEmail", "sellerType",
+  "hidePhone", "hideLocation", "hideRegistrationNumber", "thumbnail",
+]);
+const normal = (v) => (v === undefined || v === "" ? null : v instanceof Date ? v.getTime() : v);
+const changesVehicleDetails = (existing, data) =>
+  Object.keys(data).some((k) => {
+    if (NO_REVIEW_FIELDS.has(k)) return false;
+    // The edit form sends the photos that are left; only added photos need a new look
+    if (k === "images") return data.images.some((url) => !(existing.images || []).includes(url));
+    return JSON.stringify(normal(data[k])) !== JSON.stringify(normal(existing[k]));
+  });
+
+// Live, shown to buyers as "Unverified", and waiting in the admin's verification queue
+const LIVE_UNVERIFIED = { status: "AVAILABLE", isApproved: true, isVerified: false, verificationOption: "UNVERIFIED", verificationPending: true };
 
 // Load a vehicle and make sure the current user may change it (owner or admin)
 const loadOwnedVehicle = async (req, res) => {
@@ -236,8 +261,6 @@ export const createVehicle = async (req, res, next) => {
     const isAdmin = isAdminUser(req.user);
     // Admin "Add Vehicle" form: publish now (default) or keep as a draft
     const adminPublish = b.publishImmediately === undefined || toBool(b.publishImmediately);
-    // Seller / dealer upload form: "Verify Vehicle" (admin review, default) or "Unverified Vehicle" (live now)
-    const unverified = !isAdmin && String(b.verificationOption || "").toUpperCase() === "UNVERIFIED";
     const now = new Date();
     const payload = {
       ...data,
@@ -249,15 +272,13 @@ export const createVehicle = async (req, res, next) => {
       images: imageUrls,
       thumbnail: imageUrls[0],
       documentImages: [rcFrontUrl, insuranceDocumentUrl].filter(Boolean),
-      // Seller listings wait for admin approval; a listing added by the admin is live right away
-      // Unverified seller listings go live now (no admin review) and are flagged for buyers
+      // Seller listings go live now as "Unverified" and are queued for verification;
+      // a listing added by the admin is verified right away
       ...(isAdmin
         ? adminPublish
           ? { status: "AVAILABLE", isApproved: true, isVerified: true, publishedAt: now, isFeatured: toBool(b.isFeatured) }
           : { status: "DRAFT", isApproved: false }
-        : unverified
-          ? { status: "AVAILABLE", isApproved: true, isVerified: false, publishedAt: now, verificationOption: "UNVERIFIED" }
-          : { status: "PENDING", isApproved: false, verificationOption: "VERIFY" }),
+        : { ...LIVE_UNVERIFIED, publishedAt: now }),
     };
     Object.keys(payload).forEach((k) => payload[k] === undefined && delete payload[k]);
 
@@ -267,34 +288,24 @@ export const createVehicle = async (req, res, next) => {
         vehicleId: vehicle.id,
         fromStatus: null,
         toStatus: vehicle.status,
-        reason: isAdmin ? "Listed by admin" : unverified ? "Published by seller as an unverified listing" : "Listing submitted",
+        reason: isAdmin ? "Listed by admin" : "Published by seller — waiting for verification",
         changedById: req.user.id,
       },
     });
 
     if (!isAdmin) {
-      // Let the admins know there is something to review (or, for unverified listings, that it went live)
-      const admins = await prisma.user.findMany({ where: { role: "ADMIN", isActive: true }, select: { id: true } });
-      if (admins.length) {
-        await prisma.notification.createMany({
-          data: admins.map((a) => ({
-            userId: a.id,
-            type: "SYSTEM_ALERT",
-            title: unverified ? "Unverified vehicle published" : "New vehicle awaiting approval",
-            message: unverified
-              ? `${vehicle.title} was published by the seller without verification.`
-              : `${vehicle.title} was submitted for review.`,
-            metadata: { vehicleId: vehicle.id, kind: unverified ? "vehicle_published_unverified" : "vehicle_submitted" },
-          })),
-        });
-      }
+      await notifyAdmins({
+        title: "New vehicle to verify",
+        message: `${vehicle.title} is live as Unverified and waiting for verification.`,
+        metadata: { vehicleId: vehicle.id, kind: "vehicle_submitted" },
+      });
     }
 
     sendSuccess(
       res,
       isAdmin
         ? adminPublish ? "Vehicle added and published" : "Vehicle saved as a draft"
-        : unverified ? "Vehicle published as an unverified listing" : "Vehicle submitted for admin approval",
+        : "Your vehicle is live. It shows as Unverified until our team verifies it.",
       toVehicleDTO(vehicle),
       201,
     );
@@ -349,16 +360,17 @@ export const updateVehicle = async (req, res, next) => {
       data.documentImages = [...(keptDocs ?? existing.documentImages ?? []), ...newDocs];
     }
 
-    // A seller's edit to a draft, live or rejected listing goes (back) to admin review —
-    // except a live "Unverified" listing, which never needed admin review and stays live
-    const liveUnverified =
-      existing.verificationOption === "UNVERIFIED" && !existing.isVerified && ["AVAILABLE", "APPROVED"].includes(existing.status);
-    const backToReview = !isAdmin && !liveUnverified && ["DRAFT", "AVAILABLE", "APPROVED", "REJECTED"].includes(existing.status);
-    if (backToReview) {
-      data.status = "PENDING";
-      data.isApproved = false;
-      data.rejectReason = null;
-    }
+    // A seller's edit:
+    //  - rejected listing -> back to the admin, off sale until approved (the admin took it down for a reason)
+    //  - draft            -> goes live as "Unverified"
+    //  - live listing     -> stays live; changed vehicle details make it "Unverified" and queue it again
+    const wasLive = LIVE_STATUSES.includes(existing.status);
+    const resubmitted = !isAdmin && existing.status === "REJECTED";
+    const published = !isAdmin && existing.status === "DRAFT";
+    const needsVerification = published || (!isAdmin && wasLive && changesVehicleDetails(existing, data));
+    if (resubmitted) Object.assign(data, { status: "PENDING", isApproved: false, rejectReason: null });
+    if (needsVerification) Object.assign(data, LIVE_UNVERIFIED, published ? { publishedAt: new Date() } : {});
+    const backToReview = resubmitted || (needsVerification && !existing.verificationPending);
 
     const vehicle = await prisma.vehicle.update({ where: { id: existing.id }, data, include: detailInclude });
     // Remove replaced / deleted files from R2
@@ -370,16 +382,25 @@ export const updateVehicle = async (req, res, next) => {
         data: {
           vehicleId: existing.id,
           fromStatus: existing.status,
-          toStatus: "PENDING",
-          reason: "Edited by seller — sent for re-approval",
+          toStatus: data.status,
+          reason: resubmitted ? "Edited by seller — sent for re-approval" : "Edited by seller — waiting for verification",
           changedById: req.user.id,
         },
+      });
+      await notifyAdmins({
+        title: resubmitted ? "Rejected vehicle resubmitted" : "Vehicle to verify",
+        message: resubmitted
+          ? `${vehicle.title} was corrected by the seller and is waiting for approval.`
+          : `${vehicle.title} was edited by the seller and needs verification again.`,
+        metadata: { vehicleId: vehicle.id, kind: "vehicle_submitted" },
       });
     }
 
     sendSuccess(
       res,
-      backToReview ? "Vehicle updated and sent to admin for re-approval" : "Vehicle updated successfully",
+      resubmitted
+        ? "Vehicle updated and sent to admin for re-approval"
+        : backToReview ? "Vehicle updated. It shows as Unverified until our team verifies it again." : "Vehicle updated successfully",
       toVehicleDTO(vehicle),
     );
   } catch (error) {
@@ -469,7 +490,16 @@ export const getVehicleById = async (req, res, next) => {
       include: detailInclude,
     });
     if (!vehicle) return sendError(res, "Vehicle not found", 404);
-    sendSuccess(res, "Vehicle fetched successfully", toVehicleDTO(vehicle));
+
+    // Owner / admin preview: everything. Everyone else: the public view.
+    if (isAdminUser(req.user) || (req.user && vehicle.sellerId === req.user.id)) {
+      return sendSuccess(res, "Vehicle fetched successfully", toVehicleDTO(vehicle));
+    }
+    if (![...LIVE_STATUSES, "SOLD"].includes(vehicle.status)) {
+      // Not on sale: only enough for the page to say so
+      return sendSuccess(res, "Vehicle is not available", { id: vehicle.id, status: vehicle.status });
+    }
+    sendSuccess(res, "Vehicle fetched successfully", toPublicVehicle(vehicle, { signedIn: Boolean(req.user) }));
   } catch (error) {
     next(error);
   }
@@ -563,6 +593,8 @@ const toApprovalDTO = (v) => {
       insuranceDocument: v.insuranceDocument || null,
     },
 
+    isLive: LIVE_STATUSES.includes(v.status), // already on sale as "Unverified"
+
     // latest field inspection (assigned from the review modal)
     inspection: inspection
       ? {
@@ -587,8 +619,8 @@ const toApprovalDTO = (v) => {
 export const getPendingVehicles = async (req, res, next) => {
   try {
     const vehicles = await prisma.vehicle.findMany({
-      where: { status: "PENDING" },
-      orderBy: { createdAt: "asc" }, // oldest submissions first
+      where: AWAITING_REVIEW_WHERE, // live but unverified, or resubmitted / older listings not on sale yet
+      orderBy: { updatedAt: "asc" }, // oldest submissions first
       include: {
         category: { select: { id: true, name: true } },
         seller: {
@@ -634,8 +666,11 @@ const changeApprovalStatus = async (req, res, next, decision) => {
       select: { id: true, title: true, status: true, sellerId: true },
     });
     if (!existing) return sendError(res, "Vehicle not found", 404);
+    // Listings are on sale while they wait for verification, so one can be sold before the admin decides
+    if (existing.status === "SOLD") return sendError(res, "This vehicle has already been sold", 409);
 
     const approved = decision === "AVAILABLE";
+    const wasLive = LIVE_STATUSES.includes(existing.status);
 
     const vehicle = await prisma.$transaction(async (tx) => {
       const updated = await tx.vehicle.update({
@@ -645,12 +680,15 @@ const changeApprovalStatus = async (req, res, next, decision) => {
               status: "AVAILABLE",
               isApproved: true,
               isVerified: true,
+              verificationPending: false,
               rejectReason: null,
-              publishedAt: new Date(),
+              ...(wasLive ? {} : { publishedAt: new Date() }),
             }
           : {
               status: "REJECTED",
               isApproved: false,
+              isVerified: false,
+              verificationPending: false,
               rejectReason: reason,
             },
       });
@@ -660,7 +698,7 @@ const changeApprovalStatus = async (req, res, next, decision) => {
           vehicleId: id,
           fromStatus: existing.status,
           toStatus: decision,
-          reason: approved ? "Approved by admin" : reason,
+          reason: approved ? (wasLive ? "Verified by admin" : "Approved by admin") : reason,
           changedById: req.user?.id || null,
         },
       });
@@ -670,10 +708,10 @@ const changeApprovalStatus = async (req, res, next, decision) => {
           data: {
             userId: existing.sellerId,
             type: approved ? "VEHICLE_APPROVED" : "VEHICLE_REJECTED",
-            title: approved ? "Listing approved" : "Listing rejected",
+            title: approved ? (wasLive ? "Vehicle verified" : "Listing approved") : "Listing rejected",
             message: approved
-              ? `${existing.title} is now live on VehicleHub.`
-              : `${existing.title} was rejected: ${reason}`,
+              ? wasLive ? `${existing.title} is now shown as Verified.` : `${existing.title} is now live on VehicleHub.`
+              : `${existing.title} was taken off sale: ${reason}`,
             metadata: { vehicleId: id, ...(approved ? {} : { reason }) },
           },
         });
@@ -694,7 +732,7 @@ const changeApprovalStatus = async (req, res, next, decision) => {
 
     return sendSuccess(
       res,
-      approved ? "Vehicle approved" : "Vehicle rejected",
+      approved ? "Vehicle verified" : "Vehicle rejected",
       vehicle,
     );
   } catch (error) {
@@ -741,14 +779,16 @@ export const pendingVehicle = async (req, res, next) => {
       const allowance = await listingAllowance(req.user);
       if (!allowance.canAdd) return res.status(409).json({ success: false, code: "SELLER_LISTING_LIMIT", message: SELLER_LIMIT_MESSAGE });
     }
-    const vehicle = await prisma.vehicle.update({
-      where: { id: existing.id },
-      data: { status: "PENDING", isApproved: false },
-    });
+    // A rejected listing waits for the admin; anything else is (or goes) live while it waits for verification
+    const rejected = ["REJECTED", "PENDING"].includes(existing.status);
+    const data = rejected
+      ? { status: "PENDING", isApproved: false }
+      : { ...LIVE_UNVERIFIED, ...(LIVE_STATUSES.includes(existing.status) ? {} : { publishedAt: new Date() }) };
+    const vehicle = await prisma.vehicle.update({ where: { id: existing.id }, data });
     await prisma.vehicleStatusHistory.create({
-      data: { vehicleId: existing.id, fromStatus: existing.status, toStatus: "PENDING", reason: "Submitted for approval", changedById: req.user.id },
+      data: { vehicleId: existing.id, fromStatus: existing.status, toStatus: data.status, reason: rejected ? "Submitted for approval" : "Published — waiting for verification", changedById: req.user.id },
     });
-    sendSuccess(res, "Vehicle sent for approval", toVehicleDTO(vehicle));
+    sendSuccess(res, rejected ? "Vehicle sent for approval" : "Vehicle is live and waiting for verification", toVehicleDTO(vehicle));
   } catch (error) {
     next(error);
   }

@@ -14,6 +14,7 @@
 //   GET    /inspectors     GET /inspections   POST /inspections { vehicleId, inspectorId, scheduledAt, priority, deadline }
 // ============================================================
 import { prisma } from "../config/db.js";
+import { AWAITING_REVIEW_WHERE } from "../utils/listingStatus.js";
 import { toVehicleDTO, vehicleStage, categoryEmoji } from "../utils/vehicleDto.js";
 import { inspectionInclude, toInspectionDTO, inspectionNo } from "../utils/inspectionDto.js";
 import { SELLING_ROLES, roleForSellerType, accountTypeLabel } from "../utils/sellerAccount.js";
@@ -178,7 +179,7 @@ export const getDashboard = async (req, res, next) => {
   try {
     const [totalVehicles, pendingApprovals, activeSellers, totalBuyers, rejectedListings, pendingSellerApplications, liveVehicles, revenue, pending, cartActivity, activeDealers] = await Promise.all([
       prisma.vehicle.count(),
-      prisma.vehicle.count({ where: { status: "PENDING" } }),
+      prisma.vehicle.count({ where: AWAITING_REVIEW_WHERE }),
       // individual sellers (dealers are counted separately below)
       prisma.user.count({ where: { role: "SELLER", isActive: true, sellerProfile: { verificationStatus: "APPROVED" } } }),
       prisma.user.count({ where: { role: "BUYER", isActive: true } }),
@@ -187,8 +188,8 @@ export const getDashboard = async (req, res, next) => {
       prisma.vehicle.count({ where: { isApproved: true, status: { in: ["AVAILABLE", "APPROVED"] } } }),
       buildRevenueSummary(),
       prisma.vehicle.findMany({
-        where: { status: "PENDING" },
-        orderBy: { createdAt: "asc" },
+        where: AWAITING_REVIEW_WHERE,
+        orderBy: { updatedAt: "asc" },
         take: 4,
         include: { category: { select: { name: true } }, seller: { select: { fullName: true, sellerProfile: { select: { businessName: true } } } } },
       }),

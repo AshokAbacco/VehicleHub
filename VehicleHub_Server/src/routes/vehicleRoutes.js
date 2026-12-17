@@ -42,7 +42,7 @@ router.get("/homepage", vehicleController.getHomepageVehicles);
 router.get("/featured", vehicleController.getFeaturedVehicles);
 router.get("/search", vehicleController.searchVehicle);
 router.get("/filter", vehicleController.filterVehicle);
-router.get("/:id", vehicleController.getVehicleById);
+router.get("/:id", authenticateUser, vehicleController.getVehicleById); // token optional: owner preview, phone number
 
 // Seller (own vehicles) / Admin (any vehicle)
 router.post("/", ...sellerOrAdmin, vehicleUpload, vehicleController.createVehicle);

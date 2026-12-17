@@ -38,6 +38,7 @@ export const apiSlice = createApi({
     "SellerNotification",
     "Inspection",
     "Conversation",
+    "Message",
     "PlanPayments",
     "FieldInspectors",
     "Account",

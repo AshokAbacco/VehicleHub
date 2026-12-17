@@ -17,8 +17,7 @@ import {
     AlignLeft,
     Images,
     ShieldCheck,
-    ShieldAlert,
-    BadgeCheck,
+    EyeOff,
 } from "lucide-react";
 import { toast } from "react-hot-toast";
 import { useCreateVehicleMutation, useGetMySellerStatusQuery, useGetMyProfileQuery } from "../../services/sellerApiSlice";
@@ -61,7 +60,7 @@ const steps = [
 
 const initialForm = {
     title: '', category: '', brand: '', model: '', variant: '', registrationNumber: '', vin: '',
-    price: '', negotiable: 'No', emiAvailable: 'No',
+    price: '', negotiable: 'No',
     manufacturingYear: '', registrationYear: '', fuelType: '', transmission: '', kmDriven: '',
     ownership: '', color: '', seatingCapacity: '', engineCapacity: '', mileage: '',
     rcAvailable: 'Yes', insuranceAvailable: 'Yes', insuranceExpiry: '', pollutionCertificate: 'Yes',
@@ -74,27 +73,14 @@ const initialForm = {
     images: [],       // array of { file, preview }  — multi-upload vehicle photos
     documents: {},     // { rcFront: { file, preview }, insuranceDocument: { file, preview } }
     description: '',
-    verificationOption: 'VERIFY', // 'VERIFY' = admin review first | 'UNVERIFIED' = publish now with an Unverified badge
+    hidePhone: 'No', hideLocation: 'No', hideRegistrationNumber: 'No',
 };
 
-// The two choices at the bottom of the upload form
-const VERIFICATION_OPTIONS = [
-    {
-        value: 'VERIFY',
-        title: 'Verify Vehicle',
-        icon: ShieldCheck,
-        text: 'Sent to the admin team for review. Goes live with a Verified badge once approved.',
-        active: 'border-emerald-500 bg-emerald-50',
-        iconActive: 'bg-emerald-500 text-white',
-    },
-    {
-        value: 'UNVERIFIED',
-        title: 'Unverified Vehicle',
-        icon: ShieldAlert,
-        text: 'Published right away without admin review. Buyers see an Unverified badge on the listing.',
-        active: 'border-amber-500 bg-amber-50',
-        iconActive: 'bg-amber-500 text-white',
-    },
+// What a seller can hide from buyers (removed on the server, not only on the page)
+const PRIVACY_OPTIONS = [
+    { key: 'hidePhone', label: 'Hide phone and WhatsApp', hint: 'Buyers chat with you. Shared only when you accept a purchase request.' },
+    { key: 'hideLocation', label: 'Hide exact location', hint: 'Area and pincode are hidden. City and state stay visible.' },
+    { key: 'hideRegistrationNumber', label: 'Hide registration number', hint: 'Only you and the admin team can see it.' },
 ];
 
 const Field = ({ label, required, children, hint }) => (
@@ -353,7 +339,7 @@ export const AddVehicleForm = () => {
 
             const simpleFields = [
                 'title', 'category', 'brand', 'model', 'variant', 'registrationNumber', 'vin',
-                'price', 'negotiable', 'emiAvailable',
+                'price', 'negotiable',
                 'manufacturingYear', 'registrationYear', 'fuelType', 'transmission', 'kmDriven',
                 'ownership', 'color', 'seatingCapacity', 'engineCapacity', 'mileage',
                 'rcAvailable', 'insuranceAvailable', 'insuranceExpiry', 'pollutionCertificate',
@@ -362,7 +348,7 @@ export const AddVehicleForm = () => {
                 'engineCondition', 'tyreCondition', 'batteryCondition',
                 'sellerName', 'mobileNumber', 'email', 'sellerType', 'dealerName',
                 'country', 'state', 'city', 'area', 'pincode',
-                'description', 'verificationOption',
+                'description', 'hidePhone', 'hideLocation', 'hideRegistrationNumber',
             ];
 
             simpleFields.forEach((key) => {
@@ -522,9 +508,6 @@ export const AddVehicleForm = () => {
                             </Field>
                             <Field label="Negotiable">
                                 <YesNoToggle value={form.negotiable} onChange={(v) => set('negotiable', v)} />
-                            </Field>
-                            <Field label="EMI Available">
-                                <YesNoToggle value={form.emiAvailable} onChange={(v) => set('emiAvailable', v)} />
                             </Field>
                         </div>
                     </div>
@@ -696,6 +679,17 @@ export const AddVehicleForm = () => {
                             </Field>
                         </div>
                     </div>
+
+                    <div>
+                        <SectionHeading icon={EyeOff} title="Privacy" subtitle="Choose what buyers can't see" />
+                        <div className="grid gap-4 sm:grid-cols-3">
+                            {PRIVACY_OPTIONS.map((o) => (
+                                <Field key={o.key} label={o.label} hint={o.hint}>
+                                    <YesNoToggle value={form[o.key]} onChange={(v) => set(o.key, v)} />
+                                </Field>
+                            ))}
+                        </div>
+                    </div>
                 </div>
             )}
 
@@ -739,42 +733,12 @@ export const AddVehicleForm = () => {
                         </Field>
                     </div>
 
-                    {/* Verify (admin review) or Unverified (publish now) */}
-                    <div>
-                        <SectionHeading icon={BadgeCheck} title="Listing Verification" subtitle="Choose how this vehicle is published" />
-                        <div role="radiogroup" aria-label="Listing verification" className="grid gap-3 sm:grid-cols-2">
-                            {VERIFICATION_OPTIONS.map((opt) => {
-                                const selected = form.verificationOption === opt.value;
-                                const Icon = opt.icon;
-                                return (
-                                    <label
-                                        key={opt.value}
-                                        className={`flex cursor-pointer items-start gap-3 rounded-2xl border-2 p-4 transition ${selected ? opt.active : 'border-slate-200 bg-white hover:border-slate-300'}`}
-                                    >
-                                        <input
-                                            type="radio"
-                                            name="verificationOption"
-                                            value={opt.value}
-                                            checked={selected}
-                                            onChange={() => set('verificationOption', opt.value)}
-                                            className="sr-only"
-                                        />
-                                        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition ${selected ? opt.iconActive : 'bg-slate-100 text-slate-500'}`}>
-                                            <Icon size={19} />
-                                        </span>
-                                        <span className="min-w-0 flex-1">
-                                            <span className="flex items-center justify-between gap-2">
-                                                <span className="text-sm font-bold text-slate-900">{opt.title}</span>
-                                                <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${selected ? 'border-[#001f3f] bg-[#001f3f] text-white' : 'border-slate-300'}`}>
-                                                    {selected && <Check size={12} />}
-                                                </span>
-                                            </span>
-                                            <span className="mt-1 block text-xs leading-5 text-slate-500">{opt.text}</span>
-                                        </span>
-                                    </label>
-                                );
-                            })}
-                        </div>
+                    <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+                        <ShieldCheck size={20} className="mt-0.5 shrink-0 text-emerald-700" />
+                        <p className="text-sm leading-6 text-slate-700">
+                            <span className="font-bold text-slate-900">Your vehicle goes live right away</span> with an Unverified tag.
+                            Our team checks it, and the tag changes to Verified once it's approved.
+                        </p>
                     </div>
                 </div>
             )}
@@ -807,7 +771,7 @@ export const AddVehicleForm = () => {
                         disabled={submitting}
                         className="flex items-center gap-1.5 rounded-xl bg-[#001f3f] px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-[#001f3f]/20 transition hover:-translate-y-0.5 hover:bg-[#002a55] hover:shadow-lg disabled:opacity-60"
                     >
-                        {submitting ? 'Submitting...' : form.verificationOption === 'UNVERIFIED' ? 'Publish Now' : 'Submit for Approval'}
+                        {submitting ? 'Submitting...' : 'Publish Vehicle'}
                         {!submitting && <Check size={15} />}
                     </button>
                 )}

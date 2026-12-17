@@ -18,7 +18,6 @@ import uploadRoutes from "./uploadRoutes.js";
 import buyerRoutes from "./buyerRoutes.js";
 import adminRoutes from "./adminRoutes.js";
 import fieldInspectorRoutes from "./fieldInspectorRoutes.js";
-import conversationRoutes from "./conversationRoutes.js";
 import pricingRoutes from "./pricingRoutes.js";
 
 const router = express.Router();
@@ -41,7 +40,7 @@ router.use("/uploads", uploadRoutes);
 router.use("/buyer", buyerRoutes); // buyer panel + purchase requests
 router.use("/admin", adminRoutes); // admin panel
 router.use("/field-inspector", fieldInspectorRoutes); // field inspector panel
-router.use("/conversations", conversationRoutes); // the signed-in user's own chats
+// /conversations is mounted in app.js (it has its own rate limits)
 router.use("/pricing", pricingRoutes); // Pricing page: Premium plan + Razorpay
 
 export default router;
