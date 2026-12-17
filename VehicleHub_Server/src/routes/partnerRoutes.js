@@ -9,6 +9,10 @@ import { requirePartnerKey, loadCustomer, requireCustomer } from "../middleware/
 import * as partner from "../controllers/partnerController.js";
 import * as buyer from "../controllers/buyerController.js";
 import { reportVehicle } from "../controllers/conversationController.js";
+import * as seller from "../controllers/appSellerController.js";
+import * as vehicles from "../controllers/vehicleController.js";
+import * as sellerRequests from "../controllers/sellerPurchaseRequestController.js";
+import { uploadFields } from "../middleware/uploadMiddleware.js";
 import { mountChat, chatWriteLimiter } from "./conversationRoutes.js";
 
 const router = Router();
@@ -32,6 +36,26 @@ router.post("/requests", chatWriteLimiter, buyer.createPurchaseRequest);
 router.patch("/requests/:id/cancel", buyer.cancelPurchaseRequest);
 
 router.use("/conversations", mountChat(Router()));
+
+// Sell from the app (controllers/appSellerController.js). Ownership is checked in every controller.
+const listingUpload = uploadFields([{ name: "images", maxCount: seller.MAX_PHOTOS }, { name: "rcFront", maxCount: 1 }]);
+const idUpload = uploadFields([{ name: "pan", maxCount: 1 }, { name: "aadhaar", maxCount: 1 }]);
+const sell = Router();
+sell.use(seller.loadSeller);
+sell.get("/", seller.getSeller);
+sell.put("/", chatWriteLimiter, seller.saveSeller);
+sell.use(seller.requireSeller);
+sell.post("/id", chatWriteLimiter, idUpload, seller.submitId);
+sell.get("/vehicles", seller.listMyVehicles);
+sell.post("/vehicles", chatWriteLimiter, listingUpload, seller.prepareListing, vehicles.createVehicle);
+sell.get("/vehicles/:id", seller.getMyVehicle);
+sell.put("/vehicles/:id", chatWriteLimiter, listingUpload, seller.prepareListing, vehicles.updateVehicle);
+sell.patch("/vehicles/:id/sold", vehicles.soldVehicle);
+sell.delete("/vehicles/:id", vehicles.deleteVehicle);
+sell.get("/requests", sellerRequests.getSellerPurchaseRequests);
+sell.patch("/requests/:id/accept", sellerRequests.acceptPurchaseRequest);
+sell.patch("/requests/:id/reject", sellerRequests.rejectPurchaseRequest);
+router.use("/seller", sell);
 
 router.post("/devices", partner.saveDevice);
 router.delete("/devices", partner.removeDevice);

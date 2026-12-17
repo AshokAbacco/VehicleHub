@@ -6,6 +6,7 @@
 //   notifications -> { success, data: { notifications, unreadCount } }
 // ============================================================
 import { prisma } from "../config/db.js";
+import { pushToUser } from "../services/pushService.js";
 
 const ok = (res, data, message = "OK", status = 200) =>
   res.status(status).json({ success: true, message, data });
@@ -366,6 +367,10 @@ export const createPurchaseRequest = async (req, res, next) => {
       return created;
     });
 
+    if (vehicle.sellerId) {
+      pushToUser(vehicle.sellerId, { title: "New buy request", body: `${buyerName} offered ₹${offerPrice.toLocaleString("en-IN")} for ${vehicle.title}.`, data: { screen: "buyer-requests" } });
+    }
+
     // The seller's / dealer's WhatsApp number (if they gave one) so the buyer can follow up there.
     // Read after the request is saved; the request itself never depends on it.
     // A seller who hides their number only shares it by accepting the request.
@@ -399,14 +404,14 @@ export const getMyPurchaseRequests = async (req, res, next) => {
           where: { id: { in: acceptedIds } },
           select: {
             id: true, ownerName: true, ownerPhone: true, location: true, city: true, state: true, pincode: true,
-            seller: { select: { fullName: true, phone: true, sellerProfile: { select: { businessName: true, whatsappNumber: true } } } },
+            seller: { select: { fullName: true, phone: true, sellerProfile: { select: { businessName: true, whatsappNumber: true } }, appSeller: { select: { whatsapp: true } } } },
           },
         })
       : [];
     const contactOf = Object.fromEntries(contacts.map((v) => [v.id, {
       name: v.ownerName || v.seller?.sellerProfile?.businessName || v.seller?.fullName || "Seller",
       phone: v.ownerPhone || v.seller?.phone || null,
-      whatsapp: v.seller?.sellerProfile?.whatsappNumber || null,
+      whatsapp: v.seller?.sellerProfile?.whatsappNumber || v.seller?.appSeller?.whatsapp || null,
       address: [v.location, v.city, v.state, v.pincode].filter(Boolean).join(", ") || null,
     }]));
     return ok(res, rows.map((r) => toPurchaseRequestDTO({ ...r, sellerContact: r.status === "ACCEPTED" ? contactOf[r.vehicleId] : null })));

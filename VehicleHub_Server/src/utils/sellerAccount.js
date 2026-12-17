@@ -31,7 +31,8 @@ export const accountTypeLabel = (role) => (role === "DEALER" ? "Dealer" : role =
  * limit/remaining are null for dealers and admins (unlimited).
  */
 export const listingAllowance = async (user) => {
-  if (user?.role !== "SELLER") return { limit: null, open: null, remaining: null, canAdd: true };
+  // App sellers (Motor Konnect) keep the BUYER role and follow the same limit as a Seller
+  if (["DEALER", "ADMIN"].includes(user?.role)) return { limit: null, open: null, remaining: null, canAdd: true };
   const open = await prisma.vehicle.count({ where: { sellerId: user.id, status: { in: OPEN_LISTING_STATUSES } } });
   const remaining = Math.max(0, SELLER_LISTING_LIMIT - open);
   return { limit: SELLER_LISTING_LIMIT, open, remaining, canAdd: remaining > 0 };

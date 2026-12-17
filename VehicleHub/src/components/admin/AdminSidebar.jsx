@@ -3,13 +3,13 @@ import { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
     LayoutDashboard, CheckSquare, Car, Users, UserCircle2, IndianRupee,
-    ShoppingCart, Bell, Settings, ShieldCheck, LogOut, X, PlusCircle, Receipt, ClipboardCheck, BadgeIndianRupee, UserCog, Search
+    ShoppingCart, Bell, Settings, ShieldCheck, LogOut, X, PlusCircle, Receipt, ClipboardCheck, BadgeIndianRupee, UserCog, Search, IdCard
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 
 const sections = [
     { title: 'Overview', items: [{ to: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard, end: true }] },
-    { title: 'Approvals', items: [{ to: '/admin/dashboard/vehicle-approvals', label: 'Vehicle Approvals', icon: CheckSquare, badgeKey: 'pending' }] },
+    { title: 'Approvals', items: [{ to: '/admin/dashboard/vehicle-approvals', label: 'Vehicle Approvals', icon: CheckSquare, badgeKey: 'pending' }, { to: '/admin/dashboard/seller-ids', label: 'Seller ID Checks', icon: IdCard, badgeKey: 'sellerIds' }] },
     {
         title: 'Marketplace',
         items: [
@@ -40,7 +40,7 @@ const sections = [
     { title: 'System', items: [{ to: '/admin/dashboard/settings', label: 'Settings', icon: Settings }] },
 ];
 
-// badges: { pending: vehicles awaiting approval, sellers: seller applications awaiting review }
+// badges: { pending: vehicles awaiting approval, sellers: seller applications awaiting review, sellerIds: app sellers' IDs to check }
 export const AdminSidebar = ({ badges = {}, forceExpanded = false, isMobile = false, onNavigate, onClose }) => {
     const navigate = useNavigate();
     const { logout } = useAuth();

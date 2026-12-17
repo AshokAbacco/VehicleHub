@@ -2,7 +2,7 @@
 import { useState, useEffect } from 'react';
 import { AdminSidebar } from './AdminSidebar.jsx';
 import { AdminNavbar } from './AdminNavbar.jsx';
-import { useGetPendingVehiclesQuery, useGetPendingSellerCountQuery } from '../../services/adminApiSlice.js';
+import { useGetPendingVehiclesQuery, useGetPendingSellerCountQuery, useGetAppSellersQuery } from '../../services/adminApiSlice.js';
 
 export const AdminDashboardLayout = ({ children }) => {
     const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -10,9 +10,11 @@ export const AdminDashboardLayout = ({ children }) => {
     // Live sidebar badges (vehicles waiting for approval, seller applications waiting for review)
     const { data: pendingVehiclesData } = useGetPendingVehiclesQuery(undefined, { pollingInterval: 30000 });
     const { data: pendingSellersData } = useGetPendingSellerCountQuery(undefined, { pollingInterval: 30000 });
+    const { data: sellerIdsData } = useGetAppSellersQuery('PENDING', { pollingInterval: 30000 });
     const badges = {
         pending: pendingVehiclesData?.data?.total ?? pendingVehiclesData?.data?.vehicles?.length ?? 0,
         sellers: pendingSellersData?.count ?? 0,
+        sellerIds: sellerIdsData?.data?.pending ?? 0,
     };
 
     // Lock background scroll while the drawer is open

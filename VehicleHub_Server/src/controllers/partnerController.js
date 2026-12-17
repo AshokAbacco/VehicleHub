@@ -27,7 +27,7 @@ const forApp = (v, opts) => {
 };
 
 const CARD_FIELDS = ["id", "title", "brand", "model", "variant", "category", "price", "negotiable", "year", "kmDriven", "fuelType", "transmission", "ownership", "city", "state", "status", "verified", "isFeatured", "createdAt"];
-const toCard = (v) => {
+export const toCard = (v) => {
   const dto = forApp(v);
   return { ...Object.fromEntries(CARD_FIELDS.map((k) => [k, dto[k] ?? null])), image: v.thumbnail || v.images?.[0] || null, live: isLive(v) };
 };
@@ -111,7 +111,8 @@ export const getVehicle = async (req, res, next) => {
     return ok(res, {
       ...forApp(vehicle, { signedIn: Boolean(me) }),
       live: isLive(vehicle),
-      canChat: Boolean(vehicle.sellerId),
+      isMine: Boolean(me) && vehicle.sellerId === me,
+      canChat: Boolean(vehicle.sellerId) && vehicle.sellerId !== me,
       inCart: Boolean(cartItem),
       myRequest: request,
     });
@@ -137,8 +138,9 @@ export const getCart = async (req, res, next) => {
 export const addToCart = async (req, res, next) => {
   try {
     const vehicleId = String(req.body?.vehicleId || "");
-    const vehicle = vehicleId ? await prisma.vehicle.findUnique({ where: { id: vehicleId }, select: { id: true, status: true, isApproved: true } }) : null;
+    const vehicle = vehicleId ? await prisma.vehicle.findUnique({ where: { id: vehicleId }, select: { id: true, status: true, isApproved: true, sellerId: true } }) : null;
     if (!vehicle) return fail(res, "Vehicle not found", 404);
+    if (vehicle.sellerId === req.user.id) return fail(res, "This is your own vehicle");
     if (!isLive(vehicle)) return fail(res, "This vehicle is no longer on sale", 409);
     const key = { userId: req.user.id, vehicleId, type: "CART" };
     await prisma.cartItem.upsert({ where: { userId_vehicleId_type: key }, update: {}, create: key });
