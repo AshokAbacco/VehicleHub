@@ -17,7 +17,7 @@
 // ============================================================
 import path from "path";
 import crypto from "crypto";
-import { S3Client, PutObjectCommand, DeleteObjectsCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectsCommand } from "@aws-sdk/client-s3";
 
 const REQUIRED = ["CF_ACCOUNT_ID", "CF_ACCESS_KEY_ID", "CF_SECRET_ACCESS_KEY", "CF_BUCKET_NAME", "CF_PUBLIC_BASE_URL"];
 
@@ -93,6 +93,14 @@ const keyFromUrl = (url) => {
   const base = publicBase();
   if (!base || typeof url !== "string" || !url.startsWith(`${base}/`)) return null;
   return decodeURIComponent(url.slice(base.length + 1).split("?")[0]);
+};
+
+/** Reads a stored file back (used for the encrypted ID photos, see privateFiles.js) */
+export const readStoredFile = async (url) => {
+  const Key = keyFromUrl(url);
+  if (!Key) throw storageError("The file could not be found.", 404);
+  const file = await r2().send(new GetObjectCommand({ Bucket: process.env.CF_BUCKET_NAME, Key }));
+  return Buffer.from(await file.Body.transformToByteArray());
 };
 
 /**

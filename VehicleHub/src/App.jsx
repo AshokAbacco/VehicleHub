@@ -67,6 +67,7 @@ import { NotificationsPage } from './components/admin/NotificationsPage.jsx';
 
 import { AdminDashboardLayout } from './components/admin/AdminDashboardLayout.jsx';
 import { AdminDashboardPage } from './pages/dashboard/AdminDashboardPage.jsx';
+import { SellerIdChecksPage } from './components/admin/SellerIdChecksPage.jsx';
 import { VehicleApprovalsPage } from './components/admin/VehicleApprovalsPage.jsx';
 import { AdminPaymentsPage } from './components/admin/AdminPaymentsPage.jsx';
 import { PlanPaymentsPage } from './components/admin/PlanPaymentsPage.jsx';
@@ -192,6 +193,7 @@ const AdminDashboardShell = () => (
       <Route path="" element={<Navigate to="/admin/dashboard" replace />} />
       <Route path="dashboard" element={<AdminDashboardPage />} />
       <Route path="dashboard/vehicle-approvals" element={<VehicleApprovalsPage />} />
+      <Route path="dashboard/seller-ids" element={<SellerIdChecksPage />} />
       <Route path="dashboard/all-vehicles" element={<AllVehiclesPage />} />
       <Route path="dashboard/add-vehicle" element={<AddVehiclePage />} />
       <Route path="dashboard/sellers" element={<SellersPage />} />

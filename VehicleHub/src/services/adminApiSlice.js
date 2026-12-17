@@ -80,6 +80,25 @@ export const adminApi = apiSlice.injectEndpoints({
       invalidatesTags: ADMIN,
     }),
 
+    // ---------------- Motor Konnect app sellers: ID check ----------------
+    getAppSellers: builder.query({
+      query: (status = '') => `/admin/app-sellers${status ? `?status=${status}` : ''}`,
+      providesTags: ADMIN,
+    }),
+    // Has the ID photos, so it isn't cached after the window is closed
+    getAppSeller: builder.query({
+      query: (id) => `/admin/app-sellers/${id}`,
+      keepUnusedDataFor: 0,
+    }),
+    approveAppSeller: builder.mutation({
+      query: (id) => ({ url: `/admin/app-sellers/${id}/approve`, method: 'PATCH' }),
+      invalidatesTags: ADMIN,
+    }),
+    rejectAppSeller: builder.mutation({
+      query: ({ id, reason }) => ({ url: `/admin/app-sellers/${id}/reject`, method: 'PATCH', body: { reason } }),
+      invalidatesTags: ADMIN,
+    }),
+
     // ---------------- Buyers ----------------
     getAdminBuyers: builder.query({
       query: () => '/admin/buyers',
@@ -184,6 +203,11 @@ export const {
   useGetSellerRegistrationDetailQuery,
   useApproveSellerMutation,
   useRejectSellerMutation,
+
+  useGetAppSellersQuery,
+  useGetAppSellerQuery,
+  useApproveAppSellerMutation,
+  useRejectAppSellerMutation,
 
   useGetAdminBuyersQuery,
   useDeleteAdminBuyerMutation,
