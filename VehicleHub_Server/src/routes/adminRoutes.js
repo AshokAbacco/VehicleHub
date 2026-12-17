@@ -5,6 +5,7 @@ import { authenticateUser, requireAuth, authorizeRoles } from "../middleware/aut
 import { getAdminBuyers, deleteAdminBuyer } from "../controllers/adminBuyerController.js";
 import * as admin from "../controllers/adminController.js";
 import { getPlanPayments } from "../controllers/planPaymentsController.js";
+import * as appSellers from "../controllers/appSellerController.js";
 import * as fieldInspectors from "../controllers/fieldInspectorAdminController.js";
 
 const router = Router();
@@ -25,6 +26,12 @@ router.get("/sellers/notifications-count", admin.getPendingSellerCount);
 router.get("/sellers/:id", admin.getSellerDetail);
 router.patch("/sellers/:id/approve", admin.approveSeller);
 router.patch("/sellers/:id/reject", admin.rejectSeller);
+
+// People selling from the Motor Konnect app: ID check
+router.get("/app-sellers", appSellers.adminListSellers);
+router.get("/app-sellers/:id", appSellers.adminGetSeller);
+router.patch("/app-sellers/:id/approve", appSellers.adminApproveSeller);
+router.patch("/app-sellers/:id/reject", appSellers.adminRejectSeller);
 
 // Buyers
 router.get("/buyers", getAdminBuyers);

@@ -15,6 +15,15 @@ const SectionTitle = ({ icon: Icon, children }) => (
     </h3>
 );
 
+// Vehicles sold from the Motor Konnect app: why "Verified" isn't possible yet (the server checks this too)
+const ID_STATUS = { APPROVED: 'Approved', PENDING: 'Waiting for your check', REJECTED: 'Rejected', NOT_SUBMITTED: 'Not sent yet' };
+const approveBlocker = (v) => {
+    if (!v.appSellerId) return null;
+    if (v.appSellerIdStatus === 'PENDING') return "Check this seller's ID first in Seller ID Checks.";
+    if (v.appSellerIdStatus !== 'APPROVED') return "The seller hasn't passed the ID check yet, so this vehicle stays Unverified.";
+    return v.documents?.rcFront ? null : 'The seller has not added an RC photo yet, so this vehicle stays Unverified.';
+};
+
 export const VehicleReviewModal = ({ vehicle, onClose, onApprove, onReject }) => {
     // Pick Approve or Reject first, then confirm with "Submit Decision" (nothing is saved on the first click)
     const [decision, setDecision] = useState(''); // '' | 'approve' | 'reject'
@@ -31,6 +40,8 @@ export const VehicleReviewModal = ({ vehicle, onClose, onApprove, onReject }) =>
         document.addEventListener('mousedown', handleClick);
         return () => document.removeEventListener('mousedown', handleClick);
     }, [onClose]);
+
+    const blocker = approveBlocker(vehicle);
 
     // A rejection always needs a reason — the seller sees it
     const canSubmit = decision === 'approve' || (decision === 'reject' && reason.trim().length > 0);
@@ -148,9 +159,12 @@ export const VehicleReviewModal = ({ vehicle, onClose, onApprove, onReject }) =>
                         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                             <InfoRow label="Seller Name" value={vehicle.sellerName} />
                             <InfoRow label="Mobile" value={vehicle.mobileNumber} />
-                            <InfoRow label="Email" value={vehicle.email} />
+                            {vehicle.appSellerId
+                                ? <InfoRow label="Account" value="Motor Konnect app" />
+                                : <InfoRow label="Email" value={vehicle.email} />}
                             <InfoRow label="Type" value={vehicle.sellerType} />
                             <InfoRow label="Business" value={vehicle.seller} />
+                            {vehicle.appSellerId && <InfoRow label="Seller ID (app)" value={ID_STATUS[vehicle.appSellerIdStatus]} />}
                         </div>
                     </div>
 
@@ -174,12 +188,14 @@ export const VehicleReviewModal = ({ vehicle, onClose, onApprove, onReject }) =>
                 {/* Footer — choose Approve or Reject, then Submit Decision */}
                 <div className="shrink-0 space-y-3 border-t border-slate-100 bg-slate-50/60 px-5 py-4">
                     <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Your decision</p>
+                    {blocker && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">{blocker}</p>}
                     <div className="grid gap-2 sm:grid-cols-2">
                         <button
                             type="button"
+                            disabled={Boolean(blocker)}
                             onClick={() => setDecision('approve')}
                             aria-pressed={decision === 'approve'}
-                            className={`flex items-center justify-center gap-2 rounded-xl border-2 px-4 py-2.5 text-sm font-bold transition ${decision === 'approve'
+                            className={`flex items-center justify-center gap-2 rounded-xl border-2 px-4 py-2.5 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${decision === 'approve'
                                 ? 'border-emerald-600 bg-emerald-600 text-white shadow-md shadow-emerald-600/20'
                                 : 'border-emerald-200 bg-white text-emerald-700 hover:border-emerald-300 hover:bg-emerald-50'
                                 }`}

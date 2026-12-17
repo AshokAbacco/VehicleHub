@@ -19,6 +19,8 @@ import { prisma } from "../config/db.js";
 import { storeUpload, deleteStoredFiles } from "../utils/storeUpload.js";
 import { toVehicleDTO, toPublicVehicle, categoryEmoji } from "../utils/vehicleDto.js";
 import { AWAITING_REVIEW_WHERE, LIVE_STATUSES, notifyAdmins } from "../utils/listingStatus.js";
+import { verificationBlocker } from "../utils/appSeller.js";
+import { pushToUser } from "../services/pushService.js";
 import { listingAllowance, SELLER_LIMIT_MESSAGE } from "../utils/sellerAccount.js";
 
 const isAdminUser = (user) => user?.role === "ADMIN";
@@ -101,6 +103,8 @@ const vehicleDataFromForm = (b, { partial = false } = {}) => {
   const set = (field, keys, convert = toStr) => {
     if (partial && !has(keys)) return;
     out[field] = convert(pick(...keys.map((k) => b[k])));
+    // The app's edit form always sends these, so an empty one means "the seller removed it"
+    if (b.clearEmpty && out[field] === undefined && ["variant", "color", "location", "pincode", "description"].includes(field)) out[field] = null;
   };
 
   set("title", ["title"]);
@@ -570,6 +574,8 @@ const toApprovalDTO = (v) => {
     email: v.ownerEmail || v.seller?.email || null,
     sellerType: v.sellerType || sellerProfile?.sellerType || null,
     seller: sellerProfile?.businessName || v.seller?.fullName || null,
+    appSellerId: v.seller?.appSeller?.id || null, // selling from the Motor Konnect app
+    appSellerIdStatus: v.seller?.appSeller?.idStatus || null,
 
     // form-name aliases
     vin: v.vinNumber,
@@ -632,6 +638,7 @@ export const getPendingVehicles = async (req, res, next) => {
             sellerProfile: {
               select: { businessName: true, ownerName: true, sellerType: true },
             },
+            appSeller: { select: { id: true, idStatus: true } },
           },
         },
         inspections: {
@@ -663,13 +670,15 @@ const changeApprovalStatus = async (req, res, next, decision) => {
 
     const existing = await prisma.vehicle.findUnique({
       where: { id },
-      select: { id: true, title: true, status: true, sellerId: true },
+      select: { id: true, title: true, status: true, sellerId: true, rcFront: true },
     });
     if (!existing) return sendError(res, "Vehicle not found", 404);
     // Listings are on sale while they wait for verification, so one can be sold before the admin decides
     if (existing.status === "SOLD") return sendError(res, "This vehicle has already been sold", 409);
 
     const approved = decision === "AVAILABLE";
+    const blocker = approved ? await verificationBlocker(existing) : null;
+    if (blocker) return sendError(res, blocker, 409);
     const wasLive = LIVE_STATUSES.includes(existing.status);
 
     const vehicle = await prisma.$transaction(async (tx) => {
@@ -729,6 +738,12 @@ const changeApprovalStatus = async (req, res, next, decision) => {
 
       return updated;
     });
+
+    if (existing.sellerId) {
+      pushToUser(existing.sellerId, approved
+        ? { title: "Vehicle verified", body: `${existing.title} is now shown as Verified.`, data: { screen: "my-vehicles" } }
+        : { title: "Vehicle taken off sale", body: `${existing.title}: ${reason}`, data: { screen: "my-vehicles" } });
+    }
 
     return sendSuccess(
       res,
