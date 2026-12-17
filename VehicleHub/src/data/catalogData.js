@@ -251,6 +251,8 @@ export const formatLakh = (value) => {
 };
 
 export const formatPriceRange = (car) => {
+    // Real listings have one price; priceMin / priceMax only exist in the sample catalog
+    if (car.priceMin == null && car.price) return formatLakh(car.price);
     if (car.isUpcoming) return `${formatLakh(car.estimatedPrice)}*`;
     if (car.priceMin === car.priceMax) return `${formatLakh(car.priceMin)}*`;
     return `${formatLakh(car.priceMin)} - ${formatLakh(car.priceMax).replace('₹', '')}*`;

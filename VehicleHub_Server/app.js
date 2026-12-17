@@ -16,9 +16,16 @@ import routes from "./src/routes/index.js";
 import authRoutes from "./src/routes/authRoutes.js";
 import VehicleRoutes from "./src/routes/vehicleRoutes.js";
 import contactUsRoutes from "./src/routes/contactUs.routes.js";
+import conversationRoutes from "./src/routes/conversationRoutes.js";
+import partnerRoutes from "./src/routes/partnerRoutes.js";
+import { reportVehicle } from "./src/controllers/conversationController.js";
+import { requireAuth } from "./src/middleware/authMiddleware.js";
 
 
 const app = express();
+
+// Render puts one proxy in front of this server: without this, every visitor shares one rate limit
+app.set("trust proxy", 1);
 
 // crossOriginResourcePolicy: the frontend runs on a different origin/port.
 // Uploaded files live in Cloudflare R2 (see src/utils/storeUpload.js), not on this server.
@@ -46,6 +53,10 @@ app.use("/api/vehicles", VehicleRoutes);
 
 app.use("/api/contact-us", contactUsRoutes);
 
+// Chat refreshes often and the app's server calls from one address: both have their own limits
+app.use("/api/conversations", conversationRoutes);
+app.use("/api/partner", partnerRoutes); // Motor Konnect app
+
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 300,
@@ -57,6 +68,7 @@ app.use(limiter);
 app.get("/health", (req, res) =>
   res.json({ status: "ok", service: "vehiclehub-server" }),
 );
+app.post("/api/vehicles/:id/report", authenticateUser, requireAuth, reportVehicle);
 app.use("/api", routes);
 
 app.use(authenticateUser);

@@ -608,7 +608,7 @@ export const submitInspection = async (req, res, next) => {
         },
       });
       if (result === "VERIFIED") {
-        await tx.vehicle.update({ where: { id: i.vehicleId }, data: { isVerified: true, inspectionDate: now, inspectionRemarks: finalNotes } });
+        await tx.vehicle.update({ where: { id: i.vehicleId }, data: { isVerified: true, verificationPending: false, inspectionDate: now, inspectionRemarks: finalNotes } });
       } else {
         await tx.vehicle.update({ where: { id: i.vehicleId }, data: { inspectionDate: now, inspectionRemarks: rejectionReason || correctionReason } });
       }

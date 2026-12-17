@@ -207,6 +207,9 @@ model User {
   AuthSession              AuthSession[]
   purchaseRequestsSent     PurchaseRequest[]         @relation("BuyerPurchaseRequests")
   purchaseRequestsReceived PurchaseRequest[]         @relation("SellerPurchaseRequests")
+  blocksMade               UserBlock[]               @relation("BlocksMade")
+  blocksReceived           UserBlock[]               @relation("BlocksReceived")
+  pushDevices              PushDevice[]
 }
 
 model AuthSession {
@@ -464,6 +467,14 @@ model Vehicle {
   soldAt             DateTime?
   soldPrice          Float?
 
+  // Seller listings go live at once as "Unverified"; true = waiting in the admin's verification queue
+  verificationPending Boolean @default(false)
+
+  // Contact privacy (seller's choice) — hidden details are removed on the server, see utils/vehicleDto.js
+  hidePhone              Boolean @default(false)
+  hideLocation           Boolean @default(false)
+  hideRegistrationNumber Boolean @default(false)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -545,6 +556,7 @@ model Vehicle {
   metaDescription String?
 
   @@index([status])
+  @@index([verificationPending])
   @@index([sellerId])
   @@index([categoryId])
   @@index([brandId])
@@ -827,6 +839,31 @@ model Conversation {
 
   participants ConversationParticipant[]
   messages     Message[]
+
+  @@index([vehicleId])
+}
+
+// One person blocked another in chat; neither can message the other while the row exists
+model UserBlock {
+  id        String   @id @default(cuid())
+  blockerId String
+  blocker   User     @relation("BlocksMade", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockedId String
+  blocked   User     @relation("BlocksReceived", fields: [blockedId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([blockerId, blockedId])
+}
+
+// A phone running the Motor Konnect app (Expo push token)
+model PushDevice {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
 }
 
 model ConversationParticipant {
@@ -848,6 +885,7 @@ model Message {
   sender         User?             @relation("MessageSender", fields: [senderId], references: [id])
   senderType     MessageSenderType @default(USER)
   text           String
+  offerPrice     Float? // set when the message is a price offer
   attachmentUrl  String?
   createdAt      DateTime          @default(now())
 

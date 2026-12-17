@@ -6,8 +6,10 @@
   "scripts": {
     "start": "node server.js",
     "dev": "nodemon server.js",
+    "local-test": "zsh scripts/local-test.sh",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev --name init",
+    "db:update": "prisma db execute --file prisma/updates/2026-12-used-vehicles-app.sql --schema prisma/schema.prisma",
     "test": "echo \"No tests specified\"",
     "seed": "node prisma/seed.js",
     "fix-roles": "node prisma/fix-roles.js",

@@ -1,11 +1,11 @@
 // VehicleHub/VehicleHub/src/pages/public/VehicleDetailPage.jsx
 import { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import {
     CheckCircle2, ChevronRight, ShieldCheck, Sparkles, Truck,
     ChevronLeft, Share2, Heart, MapPin, CalendarDays, Fuel, Gauge, EyeOff,
-    Settings2, Palette, FileText, Home, Eye, Phone, Loader2, Clock, XCircle, AlertTriangle, ShoppingBag, Zap, Send, Check, ShieldAlert,
+    Settings2, Palette, FileText, Home, Eye, Phone, Loader2, Clock, XCircle, AlertTriangle, ShoppingBag, Zap, Send, Check, ShieldAlert, MessageSquare, Flag,
 } from 'lucide-react';
 import { useGetVehicleByIdQuery } from '../../services/vehicleApiSlice.js';
 import { formatCurrency } from '../../utils/formatters.js';
@@ -13,6 +13,10 @@ import { isUnverifiedListing } from '../../utils/listingVerification.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useAuthGate } from '../../context/AuthGateContext.jsx';
 import { useGetWishlistQuery, useAddToWishlistMutation, useRemoveFromWishlistMutation, useGetMyPurchaseRequestsQuery } from '../../services/buyerApiSlice.js';
+import { useStartConversationMutation } from '../../services/chatApiSlice.js';
+import { useSellerArea } from '../../hooks/useSellerArea.js';
+import { ReportModal } from '../../components/chat/ReportModal.jsx';
+import { toast } from 'react-hot-toast';
 import { PurchaseRequestModal } from '../../components/buyer/PurchaseRequestModal.jsx';
 
 const statusMeta = {
@@ -74,7 +78,11 @@ export const VehicleDetailPage = () => {
     const { user, isAuthenticated } = useAuth();
     const { requireAuth } = useAuthGate();
 
-    const { data, isLoading, isError } = useGetVehicleByIdQuery(id);
+    const { data, isLoading, isError, refetch } = useGetVehicleByIdQuery(id);
+    const navigate = useNavigate();
+    const area = useSellerArea();
+    const [startConversation, { isLoading: openingChat }] = useStartConversationMutation();
+    const [reporting, setReporting] = useState(false);
     const vehicle = data?.data || data;
 
     const [activeImage, setActiveImage] = useState(0);
@@ -85,6 +93,11 @@ export const VehicleDetailPage = () => {
     const [removeFromWishlist] = useRemoveFromWishlistMutation();
     const [purchaseModalOpen, setPurchaseModalOpen] = useState(false);
     const { data: purchaseRequestsData } = useGetMyPurchaseRequestsQuery(undefined, { skip: !isAuthenticated });
+
+    // The server only sends the seller's phone number to signed-in users: read the page again after login
+    useEffect(() => {
+        if (isAuthenticated) refetch();
+    }, [isAuthenticated, refetch]);
 
     useEffect(() => {
         window.scrollTo({ top: 0, behavior: 'instant' });
@@ -116,6 +129,17 @@ export const VehicleDetailPage = () => {
     const runBuyerAction = (action) => {
         if (isAuthenticated) action();
         else requireAuth(action);
+    };
+
+    const openChat = async () => {
+        try {
+            const res = await startConversation(id).unwrap();
+            // Sellers and dealers can also buy; their messages are in their own dashboard
+            const base = ['seller', 'dealer'].includes(area.role) ? area.to('messages') : '/buyer/dashboard/messages';
+            navigate(`${base}?chat=${res.data.id}`);
+        } catch (err) {
+            toast.error(err?.data?.message || 'Could not open the chat. Please try again.');
+        }
     };
 
     if (isLoading) {
@@ -180,8 +204,7 @@ export const VehicleDetailPage = () => {
         ...(vehicle.fuelEfficiency ? [{ label: 'Mileage', value: `${vehicle.fuelEfficiency} km/l`, icon: Gauge }] : []),
         { label: 'Ownership', value: vehicle.ownership ? `${vehicle.ownership}${({ 1: 'st', 2: 'nd', 3: 'rd' })[vehicle.ownership] || 'th'} owner` : '—', icon: FileText },
         { label: 'Color', value: vehicle.color || '—', icon: Palette },
-        { label: 'Registration No.', value: vehicle.registrationNumber || '—', icon: FileText },
-        { label: 'VIN / Chassis', value: vehicle.vin || '—', icon: FileText },
+        { label: 'Registration No.', value: vehicle.registrationNumber || (vehicle.hideRegistrationNumber ? 'Hidden by seller' : '—'), icon: FileText },
         { label: 'Mfg. Year', value: vehicle.manufacturingYear || '—', icon: CalendarDays },
         { label: 'Reg. Year', value: vehicle.registrationYear || '—', icon: CalendarDays },
         { label: 'Seating Capacity', value: vehicle.seatingCapacity || '—', icon: Settings2 },
@@ -197,9 +220,10 @@ export const VehicleDetailPage = () => {
         { label: 'Tyre Condition', value: vehicle.tyreCondition || '—', icon: Settings2 },
         { label: 'Battery Condition', value: vehicle.batteryCondition || '—', icon: Settings2 },
         { label: 'Negotiable', value: vehicle.negotiable ? 'Yes' : 'No', icon: FileText },
-        { label: 'EMI Available', value: vehicle.emiAvailable ? 'Yes' : 'No', icon: FileText },
     ];
 
+    const phoneText = vehicle.mobileNumber || (vehicle.hidePhone ? 'Hidden by seller' : 'Not provided');
+    const canChat = isPubliclyVisible && !isOwner && vehicle.sellerId && String(user?.role || '').toLowerCase() !== 'admin';
     const location = [vehicle.area, vehicle.city, vehicle.state].filter(Boolean).join(', ') || 'Pan India';
     const nonApprovedMeta = !isPubliclyVisible ? (statusMeta[status] || statusMeta.PENDING) : null;
 
@@ -311,8 +335,7 @@ export const VehicleDetailPage = () => {
                                 <div className="mb-3 flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-amber-800">
                                     <ShieldAlert size={17} className="mt-0.5 shrink-0" />
                                     <div className="text-xs leading-5 sm:text-sm">
-                                        <span className="font-bold">Unverified listing.</span> The seller published this vehicle without VehicleHub
-                                        verification. Please inspect the vehicle and check its documents before paying.
+                                        <span className="font-bold">Unverified listing.</span> Our team hasn't verified this vehicle yet. Please inspect the vehicle and check its documents before paying.
                                     </div>
                                 </div>
                             )}
@@ -464,6 +487,16 @@ export const VehicleDetailPage = () => {
                                     </button>
                                 </div>
 
+                                {canChat && (
+                                    <button
+                                        onClick={() => runBuyerAction(openChat)}
+                                        disabled={openingChat}
+                                        className="mt-2 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border-2 border-[#001f3f] px-3 py-2.5 text-xs font-bold text-[#001f3f] transition hover:bg-[#e6f2ff] disabled:opacity-60"
+                                    >
+                                        <MessageSquare size={14} /> Chat with Seller
+                                    </button>
+                                )}
+
                                 {/* Mobile — stacked full width */}
                                 {isPubliclyVisible && (
                                     <div className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-2 border-t border-slate-200 bg-white p-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] lg:hidden">
@@ -483,7 +516,7 @@ export const VehicleDetailPage = () => {
                                     <span className="text-sm font-bold text-slate-900">{vehicle.sellerName || 'Not provided'}</span>
                                     <Phone size={14} className="shrink-0 text-slate-400" />
                                     {showPhone ? (
-                                        <span className="animate-fadeInUp text-sm font-bold text-slate-900">{vehicle.mobileNumber || 'Not provided'}</span>
+                                        <span className="animate-fadeInUp text-sm font-bold text-slate-900">{phoneText}</span>
                                     ) : (
                                         <button
                                             onClick={() => runBuyerAction(() => setShowPhone(true))}
@@ -531,6 +564,12 @@ export const VehicleDetailPage = () => {
                             <p className="mt-1.5 text-sm text-slate-600">{location}</p>
                         </div>
 
+                        {canChat && (
+                            <button onClick={() => runBuyerAction(() => setReporting(true))} className="flex w-full cursor-pointer items-center justify-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-red-600">
+                                <Flag size={13} /> Report this vehicle
+                            </button>
+                        )}
+
                         {/* Safety tips */}
                         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
                             <p className="text-sm font-bold text-amber-800">Stay safe while buying</p>
@@ -545,6 +584,16 @@ export const VehicleDetailPage = () => {
 
                     {/* Mobile-only compact seller / location / safety cards — right column content, stacked below description on mobile */}
                     <div className="min-w-0 space-y-4 lg:hidden">
+                        {canChat && (
+                            <div className="flex gap-2">
+                                <button onClick={() => runBuyerAction(openChat)} disabled={openingChat} className="flex flex-1 items-center justify-center gap-2 rounded-xl border-2 border-[#001f3f] bg-white py-3 text-sm font-bold text-[#001f3f] disabled:opacity-60">
+                                    <MessageSquare size={16} /> Chat with Seller
+                                </button>
+                                <button onClick={() => runBuyerAction(() => setReporting(true))} aria-label="Report this vehicle" className="flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-slate-500">
+                                    <Flag size={16} />
+                                </button>
+                            </div>
+                        )}
                         <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
                             <div className="flex w-full items-center justify-between gap-3 p-4">
                                 <div className="flex min-w-0 items-center gap-3">
@@ -592,7 +641,7 @@ export const VehicleDetailPage = () => {
                     <div className="min-w-0 flex-1">
                         <p className="truncate text-lg font-extrabold text-slate-900">{formatCurrency(vehicle.price)}</p>
                         {showPhone ? (
-                            <p className="truncate text-xs font-semibold text-slate-500">{vehicle.mobileNumber || 'Not provided'}</p>
+                            <p className="truncate text-xs font-semibold text-slate-500">{phoneText}</p>
                         ) : (
                             <button
                                 onClick={() => runBuyerAction(() => setShowPhone(true))}
@@ -608,6 +657,7 @@ export const VehicleDetailPage = () => {
                 </div>
             </div>
 
+            {reporting && <ReportModal vehicleId={vehicle.id} name={vehicle.title} onClose={() => setReporting(false)} />}
             {purchaseModalOpen && <PurchaseRequestModal vehicle={vehicle} onClose={() => setPurchaseModalOpen(false)} />}
         </div>
     );

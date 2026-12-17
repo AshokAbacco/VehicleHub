@@ -16,7 +16,7 @@ export const VehicleApprovalsPage = () => {
     const handleApprove = async (vehicle) => {
         try {
             await approveVehicle(vehicle.id).unwrap();
-            toast.success(`${vehicle.title} approved — it's now live`);
+            toast.success(vehicle.isLive ? `${vehicle.title} is now Verified` : `${vehicle.title} approved — it's now live`);
         } catch (err) {
             toast.error(err?.data?.message || 'Could not approve this vehicle. Please try again.');
         }
@@ -38,7 +38,7 @@ export const VehicleApprovalsPage = () => {
             <div className="animate-fadeInUp flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <h1 className="text-2xl font-extrabold text-slate-900">Vehicle Approvals</h1>
-                    <p className="text-sm text-slate-500">Review vehicles submitted by sellers before they go live.</p>
+                    <p className="text-sm text-slate-500">New vehicles are already live as Unverified. Approve to show them as Verified, or reject to take them off sale.</p>
                 </div>
                 {items.length > 0 && (
                     <span className="flex w-fit items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3.5 py-1.5 text-xs font-bold text-amber-700">
@@ -82,7 +82,7 @@ export const VehicleApprovalsPage = () => {
                                         <p className="truncate text-xs text-slate-500">{v.category || 'Vehicle'}</p>
                                     </div>
                                 </div>
-                                <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-bold uppercase text-amber-700">Pending</span>
+                                <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-bold uppercase text-amber-700">{v.isLive ? 'Live · Unverified' : 'Not on sale'}</span>
                             </div>
 
                             <div className="mt-4 space-y-2 border-t border-slate-100 pt-4 text-sm">

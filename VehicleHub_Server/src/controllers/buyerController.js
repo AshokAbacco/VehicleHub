@@ -48,13 +48,16 @@ export const toPurchaseRequestDTO = (r) => ({
   buyerName: r.buyerName,
   buyerPhone: r.buyerPhone,
   buyerEmail: r.buyerEmail,
+  // Only filled for the buyer once the seller accepted (see getMyPurchaseRequests)
+  sellerContact: r.sellerContact || null,
   message: r.message,
   status: r.status,
   rejectReason: r.rejectReason,
   respondedAt: r.respondedAt,
   createdAt: r.createdAt,
   updatedAt: r.updatedAt,
-  ...(r.buyer ? { buyer: r.buyer } : {}),
+  // App customers have a placeholder email; the phone they entered is buyerPhone
+  ...(r.buyer ? { buyer: { ...r.buyer, email: /\.invalid$/.test(r.buyer.email || "") ? null : r.buyer.email } } : {}),
 });
 
 // ------------------------------------------------------------
@@ -298,7 +301,7 @@ export const createPurchaseRequest = async (req, res, next) => {
 
     const vehicle = await prisma.vehicle.findUnique({
       where: { id: vehicleId },
-      select: { id: true, title: true, status: true, isApproved: true, sellerId: true },
+      select: { id: true, title: true, status: true, isApproved: true, sellerId: true, hidePhone: true },
     });
     if (!vehicle) return fail(res, "Vehicle not found", 404);
     if (vehicle.sellerId && vehicle.sellerId === req.user.id) {
@@ -365,7 +368,8 @@ export const createPurchaseRequest = async (req, res, next) => {
 
     // The seller's / dealer's WhatsApp number (if they gave one) so the buyer can follow up there.
     // Read after the request is saved; the request itself never depends on it.
-    const sellerProfile = vehicle.sellerId
+    // A seller who hides their number only shares it by accepting the request.
+    const sellerProfile = vehicle.sellerId && !vehicle.hidePhone
       ? await prisma.sellerProfile.findUnique({ where: { userId: vehicle.sellerId }, select: { whatsappNumber: true } })
       : null;
 
@@ -387,7 +391,25 @@ export const getMyPurchaseRequests = async (req, res, next) => {
       orderBy: { createdAt: "desc" },
       include: { vehicle: { select: vehicleSelect } },
     });
-    return ok(res, rows.map(toPurchaseRequestDTO));
+
+    // Accepted: the buyer now gets the seller's contact details, even when they are hidden on the listing
+    const acceptedIds = rows.filter((r) => r.status === "ACCEPTED").map((r) => r.vehicleId);
+    const contacts = acceptedIds.length
+      ? await prisma.vehicle.findMany({
+          where: { id: { in: acceptedIds } },
+          select: {
+            id: true, ownerName: true, ownerPhone: true, location: true, city: true, state: true, pincode: true,
+            seller: { select: { fullName: true, phone: true, sellerProfile: { select: { businessName: true, whatsappNumber: true } } } },
+          },
+        })
+      : [];
+    const contactOf = Object.fromEntries(contacts.map((v) => [v.id, {
+      name: v.ownerName || v.seller?.sellerProfile?.businessName || v.seller?.fullName || "Seller",
+      phone: v.ownerPhone || v.seller?.phone || null,
+      whatsapp: v.seller?.sellerProfile?.whatsappNumber || null,
+      address: [v.location, v.city, v.state, v.pincode].filter(Boolean).join(", ") || null,
+    }]));
+    return ok(res, rows.map((r) => toPurchaseRequestDTO({ ...r, sellerContact: r.status === "ACCEPTED" ? contactOf[r.vehicleId] : null })));
   } catch (error) {
     next(error);
   }
