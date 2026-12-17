@@ -18,7 +18,6 @@ const FIELD_GROUPS = [
             { key: 'vin', label: 'VIN', type: 'text' },
             { key: 'price', label: 'Price (₹)', type: 'number' },
             { key: 'negotiable', label: 'Negotiable', type: 'boolean' },
-            { key: 'emiAvailable', label: 'EMI Available', type: 'boolean' },
         ],
     },
     {
@@ -73,6 +72,14 @@ const FIELD_GROUPS = [
             { key: 'pincode', label: 'Pincode', type: 'text' },
             { key: 'area', label: 'Area', type: 'text' },
             { key: 'country', label: 'Country', type: 'text' },
+        ],
+    },
+    {
+        title: 'Privacy — what buyers can\'t see',
+        fields: [
+            { key: 'hidePhone', label: 'Hide phone and WhatsApp', type: 'boolean' },
+            { key: 'hideLocation', label: 'Hide exact location (city stays visible)', type: 'boolean' },
+            { key: 'hideRegistrationNumber', label: 'Hide registration number', type: 'boolean' },
         ],
     },
 ];
@@ -188,8 +195,8 @@ export const EditVehicleModal = ({ vehicle, onClose }) => {
             formData.append('existingDocuments', JSON.stringify(existingDocuments));
             newDocuments.forEach((doc) => formData.append('documents', doc.file));
 
-            await updateVehicle({ id: vehicle.id, formData }).unwrap();
-            toast.success('Vehicle updated successfully');
+            const res = await updateVehicle({ id: vehicle.id, formData }).unwrap();
+            toast.success(res?.message || 'Vehicle updated successfully');
             onClose();
         } catch (err) {
             toast.error(err?.data?.message || 'Failed to update vehicle');

@@ -79,6 +79,7 @@ import { AccountSettingsPage } from './components/account/AccountSettingsPage.js
 import { Profile } from './components/auth/Profile.jsx';
 import { SellerProfilePage } from './components/seller/SellerProfile.jsx';
 import { SellerNotificationsPage } from './components/seller/SellerNotificationsPage.jsx';
+import { ChatPage } from './components/chat/ChatPage.jsx';
 import { SellerPurchaseRequestsPage } from './components/seller/SellerPurchaseRequestsPage.jsx';
 import { dashboardPathFor, normalizeRole } from './utils/roleAccess.js';
 
@@ -178,6 +179,7 @@ const SellerDashboardShell = ({ base = '/seller' }) => (
       <Route path="/profile" element={<Profile />} />
       <Route path="dashboard/notifications" element={<SellerNotificationsPage />} />
       <Route path="dashboard/purchase-requests" element={<SellerPurchaseRequestsPage />} />
+      <Route path="dashboard/messages" element={<ChatPage />} />
       <Route path="dashboard/settings" element={<AccountSettingsPage businessProfilePath={`${base}/dashboard/business-profile`} />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
@@ -234,6 +236,7 @@ function App() {
                     <Route path="dashboard/inquiries" element={<BuyerInquiriesPage />} />
                     <Route path="dashboard/orders" element={<BuyerOrdersPage />} />
                     <Route path="dashboard/notifications" element={<BuyerNotification />} />
+                    <Route path="dashboard/messages" element={<ChatPage />} />
                     <Route path="dashboard/profile" element={<BuyerProfile />} />
                     <Route path="dashboard/settings" element={<AccountSettingsPage />} />
                     <Route path="*" element={<NotFoundPage />} />

@@ -132,11 +132,12 @@ export const getMyPendingInquiries = async (req, res, next) => {
 // SELLER NOTIFICATIONS (bell in SellerNavbar + SellerNotificationsPage)
 // ------------------------------------------------------------
 // Where a notification should take the seller when clicked
-const linkFor = (n) => {
+const linkFor = (n, base) => {
   const meta = n.metadata || {};
-  if (meta.purchaseRequestId) return "/seller/dashboard/purchase-requests";
-  if (["VEHICLE_APPROVED", "VEHICLE_REJECTED", "SALE_COMPLETED"].includes(n.type)) return "/seller/dashboard/inventory";
-  if (n.type === "NEW_INQUIRY") return "/seller/dashboard/purchase-requests";
+  if (meta.kind === "chat") return `${base}/messages?chat=${meta.conversationId}`;
+  if (meta.purchaseRequestId) return `${base}/purchase-requests`;
+  if (["VEHICLE_APPROVED", "VEHICLE_REJECTED", "SALE_COMPLETED"].includes(n.type)) return `${base}/inventory`;
+  if (n.type === "NEW_INQUIRY") return `${base}/purchase-requests`;
   return null;
 };
 
@@ -150,7 +151,9 @@ export const getSellerNotifications = async (req, res, next) => {
       }),
       prisma.notification.count({ where: { userId: req.user.id, isRead: false } }),
     ]);
-    const notifications = rows.map((n) => ({ ...n, read: n.isRead, link: linkFor(n) }));
+    // Dealers have their own area
+    const base = `/${req.user.role === "DEALER" ? "dealer" : "seller"}/dashboard`;
+    const notifications = rows.map((n) => ({ ...n, read: n.isRead, link: linkFor(n, base) }));
     return res.json({ success: true, data: { notifications, unreadCount } });
   } catch (error) {
     next(error);

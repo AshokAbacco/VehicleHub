@@ -49,7 +49,7 @@ export const VehicleReviewModal = ({ vehicle, onClose, onApprove, onReject }) =>
                 {/* Header */}
                 <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
                     <div className="min-w-0">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-amber-600">Pending Approval</p>
+                        <p className="text-xs font-semibold uppercase tracking-wide text-amber-600">{vehicle.isLive ? 'Live · waiting for verification' : 'Not on sale · waiting for approval'}</p>
                         <h2 className="truncate text-lg font-bold text-slate-900">{vehicle.title}</h2>
                     </div>
                     <button onClick={onClose} className="shrink-0 rounded-full p-2 text-slate-400 hover:bg-slate-100"><X size={18} /></button>
@@ -98,7 +98,6 @@ export const VehicleReviewModal = ({ vehicle, onClose, onApprove, onReject }) =>
                             <InfoRow label="VIN" value={vehicle.vin} />
                             <InfoRow label="Price" value={`₹${Number(vehicle.price).toLocaleString('en-IN')}`} />
                             <InfoRow label="Negotiable" value={vehicle.negotiable} />
-                            <InfoRow label="EMI Available" value={vehicle.emiAvailable} />
                         </div>
                     </div>
 
@@ -185,7 +184,7 @@ export const VehicleReviewModal = ({ vehicle, onClose, onApprove, onReject }) =>
                                 : 'border-emerald-200 bg-white text-emerald-700 hover:border-emerald-300 hover:bg-emerald-50'
                                 }`}
                         >
-                            <CheckCircle2 size={16} /> Approve — vehicle goes live
+                            <CheckCircle2 size={16} /> {vehicle.isLive ? 'Approve — show as Verified' : 'Approve — vehicle goes live'}
                         </button>
                         <button
                             type="button"
@@ -196,7 +195,7 @@ export const VehicleReviewModal = ({ vehicle, onClose, onApprove, onReject }) =>
                                 : 'border-red-200 bg-white text-red-600 hover:border-red-300 hover:bg-red-50'
                                 }`}
                         >
-                            <XCircle size={16} /> Reject — request changes
+                            <XCircle size={16} /> Reject — take off sale
                         </button>
                     </div>
 

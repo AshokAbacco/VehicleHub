@@ -1,4 +1,5 @@
 import { Helmet } from 'react-helmet-async';
+import { useNavigate } from 'react-router-dom';
 import { Bell, CheckCircle2, Clock, Loader2, PackageCheck, ShieldAlert, Sparkles, XCircle } from 'lucide-react';
 import {
     useGetBuyerNotificationsQuery,
@@ -28,6 +29,12 @@ const timeAgo = (date) => {
 };
 
 export const BuyerNotification = () => {
+    const navigate = useNavigate();
+    const open = (n) => {
+        if (!n.isRead) markRead(n.id);
+        if (n.metadata?.kind === 'chat') navigate(`/buyer/dashboard/messages?chat=${n.metadata.conversationId}`);
+        else if (n.metadata?.purchaseRequestId) navigate('/buyer/dashboard/orders');
+    };
     const { data, isLoading, isError } = useGetBuyerNotificationsQuery(undefined, { pollingInterval: 15000 });
     const [markRead] = useMarkBuyerNotificationReadMutation();
     const [markAllRead, { isLoading: markingAll }] = useMarkAllBuyerNotificationsReadMutation();
@@ -69,7 +76,7 @@ export const BuyerNotification = () => {
                             const Icon = meta.icon;
                             const message = notification.body || notification.message || 'You have a new update.';
                             return (
-                                <button key={notification.id} onClick={() => !notification.isRead && markRead(notification.id)} className={`group flex w-full items-start gap-3.5 p-4 text-left transition hover:bg-slate-50 sm:p-5 ${!notification.isRead ? 'bg-[#f7fbff]' : ''}`}>
+                                <button key={notification.id} onClick={() => open(notification)} className={`group flex w-full items-start gap-3.5 p-4 text-left transition hover:bg-slate-50 sm:p-5 ${!notification.isRead ? 'bg-[#f7fbff]' : ''}`}>
                                     <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${meta.bg} ${meta.color} transition-transform duration-200 group-hover:scale-105`}><Icon size={17} /></span>
                                     <div className="min-w-0 flex-1">
                                         <div className="flex items-center gap-2"><p className="truncate text-sm font-bold text-slate-900">{notification.title || 'Notification'}</p>{!notification.isRead && <span className="h-2 w-2 shrink-0 rounded-full bg-[#001f3f]" />}</div>

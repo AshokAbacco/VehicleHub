@@ -3,9 +3,10 @@ import { useEffect, useRef, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import {
     LayoutDashboard, Heart, ShoppingBag, Search, Bell,
-    UserCircle, Settings, LogOut, Sparkles, X,
+    UserCircle, Settings, LogOut, Sparkles, X, MessageSquare,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
+import { useGetMyConversationsQuery } from '../../services/chatApiSlice.js';
 
 // Collapsed rail width / expanded width (BuyerLayout uses the collapsed width as page offset)
 export const SIDEBAR_COLLAPSED = 76;
@@ -29,7 +30,10 @@ const groups = [
     },
     {
         label: 'Communication',
-        items: [{ label: 'Notifications', to: '/buyer/dashboard/notifications', icon: Bell }],
+        items: [
+            { label: 'Messages', to: '/buyer/dashboard/messages', icon: MessageSquare, badgeKey: 'messages' },
+            { label: 'Notifications', to: '/buyer/dashboard/notifications', icon: Bell },
+        ],
     },
     {
         label: 'Account',
@@ -47,6 +51,8 @@ const groups = [
  */
 const SidebarContent = ({ expanded, onNavigate, onClose, isMobile }) => {
     const { logout } = useAuth();
+    const { data: chatData } = useGetMyConversationsQuery(undefined, { pollingInterval: 30000 });
+    const badges = { messages: chatData?.data?.unreadCount || 0 };
 
     const labelClass = `whitespace-nowrap transition-all duration-200 ${expanded ? 'translate-x-0 opacity-100' : 'pointer-events-none -translate-x-2 opacity-0'}`;
 
@@ -117,6 +123,11 @@ const SidebarContent = ({ expanded, onNavigate, onClose, isMobile }) => {
                                                 )}
                                                 <Icon size={18} className="shrink-0 transition-transform duration-150 group-hover/link:scale-110" />
                                                 <span className={labelClass}>{item.label}</span>
+                                                {badges[item.badgeKey] > 0 && (
+                                                    <span className={`flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-bold text-white ${expanded ? 'ml-auto' : 'absolute left-7 top-1'}`}>
+                                                        {badges[item.badgeKey] > 99 ? '99+' : badges[item.badgeKey]}
+                                                    </span>
+                                                )}
                                             </>
                                         )}
                                     </NavLink>

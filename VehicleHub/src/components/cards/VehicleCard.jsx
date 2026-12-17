@@ -45,11 +45,6 @@ export const VehicleCard = ({ vehicle }) => {
                             Electric
                         </span>
                     )}
-                    {vehicle.price > 0 && (
-                        <span className="absolute bottom-2.5 left-2.5 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-semibold text-[#001f3f] shadow-sm">
-                            EMI from {formatCurrency(Math.round(vehicle.price * 0.019))}/mo
-                        </span>
-                    )}
                 </div>
             </Link>
 

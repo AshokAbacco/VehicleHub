@@ -33,7 +33,7 @@ const steps = [
 
 const initialForm = {
     title: '', category: '', brand: '', model: '', variant: '', registrationNumber: '', vin: '',
-    price: '', negotiable: 'No', emiAvailable: 'No',
+    price: '', negotiable: 'No',
     manufacturingYear: '', registrationYear: '', fuelType: '', transmission: '', kmDriven: '',
     ownership: '', color: '', seatingCapacity: '', engineCapacity: '', mileage: '',
     rcAvailable: 'Yes', insuranceAvailable: 'Yes', insuranceExpiry: '', pollutionCertificate: 'Yes',
@@ -193,7 +193,7 @@ export const AdminAddVehicleForm = () => {
             const formData = new FormData();
             const simpleFields = [
                 'title', 'category', 'brand', 'model', 'variant', 'registrationNumber', 'vin',
-                'price', 'negotiable', 'emiAvailable',
+                'price', 'negotiable',
                 'manufacturingYear', 'registrationYear', 'fuelType', 'transmission', 'kmDriven',
                 'ownership', 'color', 'seatingCapacity', 'engineCapacity', 'mileage',
                 'rcAvailable', 'insuranceAvailable', 'insuranceExpiry', 'pollutionCertificate',
@@ -291,7 +291,6 @@ export const AdminAddVehicleForm = () => {
                             <div className="grid gap-4 sm:grid-cols-3">
                                 <Field label="Expected Price (₹)" required><TextInput type="number" value={form.price} onChange={(e) => set('price', e.target.value)} placeholder="e.g. 850000" />{errors.price && <p className="mt-1 text-xs font-medium text-red-500">{errors.price}</p>}</Field>
                                 <Field label="Negotiable"><YesNoToggle value={form.negotiable} onChange={(v) => set('negotiable', v)} /></Field>
-                                <Field label="EMI Available"><YesNoToggle value={form.emiAvailable} onChange={(v) => set('emiAvailable', v)} /></Field>
                             </div>
                         </div>
                     </div>

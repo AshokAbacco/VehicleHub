@@ -203,26 +203,6 @@ export const sellerApi = apiSlice.injectEndpoints({
       }),
       invalidatesTags: ["PurchaseRequest"],
     }),
-    //======================== Messages (the signed-in user's own conversations) ==================
-    getMyConversations: builder.query({
-      query: () => "/conversations",
-      providesTags: ["Conversation"],
-    }),
-    sendConversationMessage: builder.mutation({
-      query: ({ conversationId, text }) => ({
-        url: `/conversations/${conversationId}/messages`,
-        method: "POST",
-        body: { text },
-      }),
-      invalidatesTags: ["Conversation"],
-    }),
-    markConversationRead: builder.mutation({
-      query: (conversationId) => ({
-        url: `/conversations/${conversationId}/read`,
-        method: "PATCH",
-      }),
-      invalidatesTags: ["Conversation"],
-    }),
   }),
   overrideExisting: false,
 });
@@ -265,7 +245,4 @@ export const {
   useAcceptPurchaseRequestMutation,
   useRejectPurchaseRequestMutation,
   // Messages
-  useGetMyConversationsQuery,
-  useSendConversationMessageMutation,
-  useMarkConversationReadMutation,
 } = sellerApi;

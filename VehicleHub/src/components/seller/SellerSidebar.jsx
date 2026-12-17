@@ -158,11 +158,12 @@
 //     );
 // };
 import { useState } from 'react';
-import { Home, ShoppingBag, Archive, Sparkles, X, Bell, LogOut, Car, ShoppingCart, Store, Settings, Search } from 'lucide-react';
+import { Home, ShoppingBag, Archive, Sparkles, X, Bell, LogOut, Car, ShoppingCart, Store, Settings, Search, MessageSquare } from 'lucide-react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useSellerArea } from '../../hooks/useSellerArea.js';
 import { useGetMyProfileQuery, useGetPurchaseRequestsQuery } from '../../services/sellerApiSlice.js';
+import { useGetMyConversationsQuery } from '../../services/chatApiSlice.js';
 
 // Same menu for Sellers (/seller/dashboard) and Dealers (/dealer/dashboard).
 // Purchase Requests sits in Marketplace and is the only item with a count badge
@@ -173,6 +174,7 @@ const buildSections = (to, isDealer) => [
         items: [
             { to: to(), label: 'Dashboard', icon: Home, end: true },
             { to: to('purchase-requests'), label: 'Purchase Requests', icon: ShoppingCart, badgeKey: 'purchaseRequests' },
+            { to: to('messages'), label: 'Messages', icon: MessageSquare, badgeKey: 'messages' },
         ],
     },
     {
@@ -208,7 +210,9 @@ export const SellerSidebar = ({ forceExpanded = false, isMobile = false, onNavig
     // Pending purchase requests -> badge (same query as the Purchase Requests page, so it
     // updates as soon as the seller accepts / rejects one; also refreshes every 30s)
     const { data: purchaseRequestsData } = useGetPurchaseRequestsQuery(undefined, { pollingInterval: 30000 });
+    const { data: chatData } = useGetMyConversationsQuery(undefined, { pollingInterval: 30000 });
     const badges = {
+        messages: chatData?.data?.unreadCount || 0,
         purchaseRequests: (purchaseRequestsData?.data || []).filter((r) => r.status === 'PENDING').length,
     };
     const [hoverExpanded, setHoverExpanded] = useState(false);

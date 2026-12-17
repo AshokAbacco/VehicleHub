@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BadgeCheck, Bike, Bolt, BusFront, Car, CarFront, ShieldCheck, Scooter, Sparkles, Truck, Wallet, ArrowRight, Loader2, PackageOpen } from "lucide-react";
+import { BadgeCheck, Bike, Bolt, BusFront, Car, CarFront, ShieldCheck, Scooter, Sparkles, Truck, MessageSquare, ArrowRight, Loader2, PackageOpen } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { CompareBar } from "../../hooks/Comparebar.jsx";
@@ -10,9 +10,9 @@ const heroBanner = "https://images.unsplash.com/photo-1519641471654-76ce0107ad1b
 const fallbackHeroImage = heroBanner;
 
 const highlights = [
-    { title: "Verified sellers", text: "Identity, RC, insurance, and service history are verified before listing.", icon: ShieldCheck, color: "text-[#001f3f]", bg: "bg-[#e6f2ff]" },
+    { title: "Verified tag", text: "Look for the Verified tag: our team has checked the details of those vehicles.", icon: ShieldCheck, color: "text-[#001f3f]", bg: "bg-[#e6f2ff]" },
     { title: "Smart inspections", text: "Book and track inspections from buyer to seller in one flow.", icon: BadgeCheck, color: "text-[#001f3f]", bg: "bg-[#e6f2ff]" },
-    { title: "Instant finance", text: "Check EMI eligibility and loan support without leaving the marketplace.", icon: Wallet, color: "text-[#001f3f]", bg: "bg-[#e6f2ff]" },
+    { title: "Chat with sellers", text: "Ask questions and send a price offer before you go to see the vehicle.", icon: MessageSquare, color: "text-[#001f3f]", bg: "bg-[#e6f2ff]" },
 ];
 
 const categoryIcons = {
@@ -122,10 +122,10 @@ export const HomePage = () => {
                             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" /> Featured
                         </span>
                         <h1 className="text-2xl font-extrabold leading-[1.15] tracking-tight text-white sm:text-4xl lg:text-5xl xl:text-6xl">
-                            Premium Vehicles,<br className="hidden sm:block" /> Verified Sellers
+                            Premium Vehicles,<br className="hidden sm:block" /> Trusted Sellers
                         </h1>
                         <p className="max-w-md text-sm text-white/90 sm:text-base lg:text-lg">
-                            Buy verified Cars, Bikes, SUVs, Trucks, and EVs from trusted sellers across India.
+                            Buy used Cars, Bikes, SUVs, Trucks, and EVs from trusted sellers across India.
                         </p>
                         <div className="flex flex-wrap gap-2.5 pt-1 sm:gap-3">
                             <Link
@@ -232,7 +232,7 @@ export const HomePage = () => {
                         {categories.length > 0 && (
                             <section>
                                 <CarCategoryCarousel
-                                    title="Approved vehicles by category"
+                                    title="Vehicles by category"
                                     cars={categoryVehicles}
                                     tabs={categoryTabs}
                                     activeTab={currentCategory}
@@ -259,7 +259,7 @@ export const HomePage = () => {
                         {latest.length > 0 && (
                             <section>
                                 <CarCategoryCarousel
-                                    title="Newly approved listings"
+                                    title="New listings"
                                     cars={latest}
                                     viewAllLink="/search?sort=newest&status=APPROVED"
                                     viewAllLabel="View All Latest Vehicles"
