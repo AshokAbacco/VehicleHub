@@ -1,9 +1,26 @@
 // VehicleHub/VehicleHub/src/components/admin/SellerDetailModal.jsx
-// Approved seller details + their real listings (GET /api/admin/sellers/:id).
+// Approved seller details + their real listings (GET /api/admin/sellers/:id):
+// plan (Trial User / Paid Plan with start + expiry dates and payments), full account, business,
+// bank and document details, then the listings.
 import { useEffect, useRef } from 'react';
-import { X, ShieldCheck, CheckCircle2, XCircle, TrendingUp, Clock, Loader2 } from 'lucide-react';
+import { X, ShieldCheck, CheckCircle2, XCircle, TrendingUp, Clock, Loader2, Building2, Landmark, FileText, ExternalLink } from 'lucide-react';
+import { PlanBadge, PlanSection } from './SellerPlanInfo.jsx';
 import { useGetSellerRegistrationDetailQuery } from '../../services/adminApiSlice.js';
 import { formatINR } from '../../utils/formatCurrency.js';
+
+const planDate = (d) => (d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : null);
+
+const DOC_LABELS = { PAN_CARD: 'PAN card', GST_CERTIFICATE: 'GST certificate', SHOP_LOGO: 'Shop logo', PROFILE_PHOTO: 'Profile photo' };
+
+// Only the last 4 digits of the bank account are shown here
+const maskAccount = (n) => (n ? `•••• ${String(n).slice(-4)}` : null);
+
+const Info = ({ label, value, wide }) => (
+    <p className={`rounded-xl bg-slate-50 p-3 ${wide ? 'sm:col-span-2' : ''}`}>
+        <span className="block text-[11px] text-slate-400">{label}</span>
+        <span className="block break-words font-semibold text-slate-800">{value || value === 0 ? value : '—'}</span>
+    </p>
+);
 
 export const SellerDetailModal = ({ seller, onClose }) => {
     const ref = useRef(null);
@@ -25,12 +42,12 @@ export const SellerDetailModal = ({ seller, onClose }) => {
     return (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6">
             <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-            <div ref={ref} className="relative flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div ref={ref} className="relative flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
                 <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4">
                     <div className="flex min-w-0 items-center gap-3">
                         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#001f3f] to-[#003366] text-base font-bold text-white">{detail.name?.[0]?.toUpperCase()}</div>
                         <div className="min-w-0">
-                            <p className="flex items-center gap-1.5 truncate text-lg font-bold text-slate-900">{detail.name} {detail.verified && <ShieldCheck size={15} className="shrink-0 text-[#001f3f]" />}</p>
+                            <p className="flex items-center gap-1.5 truncate text-lg font-bold text-slate-900">{detail.name} {detail.verified && <ShieldCheck size={15} className="shrink-0 text-[#001f3f]" />} <PlanBadge plan={detail.plan} /></p>
                             <p className="truncate text-xs text-slate-400">{detail.type} · {detail.ownerName} · Joined {detail.joined}</p>
                         </div>
                     </div>
@@ -45,12 +62,57 @@ export const SellerDetailModal = ({ seller, onClose }) => {
                         <div className="rounded-xl bg-red-50 p-3 text-center"><p className="text-xl font-extrabold text-red-600">{isLoading ? '—' : rejected.length}</p><p className="text-[11px] text-slate-500">Rejected</p></div>
                     </div>
 
-                    <div className="grid gap-3 text-sm sm:grid-cols-2">
-                        <p className="truncate rounded-xl bg-slate-50 p-3"><span className="text-slate-400">Email:</span> <span className="font-semibold text-slate-800">{detail.email}</span></p>
-                        <p className="rounded-xl bg-slate-50 p-3"><span className="text-slate-400">Phone:</span> <span className="font-semibold text-slate-800">{detail.phone || '—'}</span></p>
-                        <p className="rounded-xl bg-slate-50 p-3"><span className="text-slate-400">Location:</span> <span className="font-semibold text-slate-800">{[detail.city, detail.state].filter(Boolean).join(', ') || '—'}</span></p>
-                        <p className="rounded-xl bg-slate-50 p-3"><span className="text-slate-400">Sales value:</span> <span className="font-semibold text-slate-800">{formatINR(detail.revenue)}</span></p>
+                    <PlanSection plan={detail.plan} />
+
+                    <div>
+                        <h3 className="mb-2 flex items-center gap-1.5 text-sm font-bold text-slate-900"><Building2 size={14} className="text-[#001f3f]" /> Account &amp; business details</h3>
+                        <div className="grid gap-2.5 text-sm sm:grid-cols-2">
+                            <Info label="Owner name" value={detail.ownerName} />
+                            <Info label="Business name" value={detail.businessName} />
+                            <Info label="Account type" value={detail.accountType === 'Dealer' ? 'Dealer (shop / business)' : 'Seller (individual)'} />
+                            <Info label="Account status" value={detail.isActive === false ? 'Inactive' : detail.status} />
+                            <Info label="Email" value={detail.email} />
+                            <Info label="Phone" value={detail.phone} />
+                            {detail.whatsappNumber && <Info label="WhatsApp" value={detail.whatsappNumber} />}
+                            <Info label="Address" value={[detail.address, detail.city, detail.state, detail.pincode].filter(Boolean).join(', ')} wide />
+                            <Info label="GST number" value={detail.gstNumber} />
+                            <Info label="PAN number" value={detail.panNumber} />
+                            <Info label="Years in business" value={detail.yearsInBusiness} />
+                            <Info label="Website" value={detail.website} />
+                            <Info label="Account created" value={planDate(detail.registeredAt)} />
+                            <Info label="Registration submitted" value={planDate(detail.submittedAt)} />
+                            <Info label="Approved on" value={planDate(detail.reviewedAt)} />
+                            <Info label="Sales value" value={formatINR(detail.revenue)} />
+                            {detail.description && <Info label="About the business" value={detail.description} wide />}
+                        </div>
                     </div>
+
+                    {(detail.bankName || detail.bankAccountNumber || detail.bankIFSC) && (
+                        <div>
+                            <h3 className="mb-2 flex items-center gap-1.5 text-sm font-bold text-slate-900"><Landmark size={14} className="text-[#001f3f]" /> Bank details</h3>
+                            <div className="grid gap-2.5 text-sm sm:grid-cols-2">
+                                <Info label="Account holder" value={detail.bankAccountHolder} />
+                                <Info label="Bank" value={detail.bankName} />
+                                <Info label="Account number" value={maskAccount(detail.bankAccountNumber)} />
+                                <Info label="IFSC" value={detail.bankIFSC} />
+                            </div>
+                        </div>
+                    )}
+
+                    {detail.documents?.length > 0 && (
+                        <div>
+                            <h3 className="mb-2 flex items-center gap-1.5 text-sm font-bold text-slate-900"><FileText size={14} className="text-[#001f3f]" /> Documents</h3>
+                            <div className="flex flex-wrap gap-2">
+                                {detail.documents.map((d) => (
+                                    <a key={d.id} href={d.fileUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-[#001f3f] hover:text-[#001f3f]">
+                                        {DOC_LABELS[d.type] || d.type} <span className="font-normal text-slate-400">· {String(d.status || '').toLowerCase()}</span> <ExternalLink size={11} />
+                                    </a>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    <h3 className="border-t border-slate-100 pt-5 text-base font-bold text-slate-900">Listings</h3>
 
                     {isLoading && <div className="flex h-24 items-center justify-center"><Loader2 className="h-5 w-5 animate-spin text-[#001f3f]" /></div>}
                     {isError && <p className="text-center text-sm text-red-500">Failed to load this seller's listings.</p>}
