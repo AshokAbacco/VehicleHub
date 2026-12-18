@@ -35,7 +35,8 @@ const toAccount = (u) => {
   return {
     id: u.id,
     fullName: u.fullName,
-    email: u.email,
+    // Motor Konnect app accounts start with a placeholder address: show it as empty so they add a real one
+    email: /@motorkonnect\.invalid$/.test(u.email || "") ? "" : u.email,
     phone: u.phone,
     role: u.role,
     isVerified: u.isVerified,
@@ -129,7 +130,7 @@ export const updateAccount = async (req, res, next) => {
     ]);
 
     const emailChanged = email !== String(current.email || "").toLowerCase();
-    if (emailChanged && current.email && !missingMailSettings().length) {
+    if (emailChanged && current.email && !/\.invalid$/.test(current.email) && !missingMailSettings().length) {
       setImmediate(() => {
         sendMail({ to: current.email, subject: `Your ${COMPANY.name} email address was changed`, html: emailChangedHtml(current, email) })
           .catch((err) => console.error("Email-changed notice failed:", err?.message));

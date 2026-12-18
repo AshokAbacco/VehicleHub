@@ -66,7 +66,7 @@ export const SellerDashboardPage = () => {
                         <p className="mt-1 text-sm text-white/70">
                             {area.isDealer
                                 ? "Manage your shop's vehicles, sales, and buyer interest."
-                                : 'Track your vehicle listing, sale, and buyer interest. Seller accounts list one vehicle at a time.'}
+                                : 'Track your vehicle listings, sales, and buyer interest.'}
                         </p>
                     </div>
                     <div className="flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-white backdrop-blur-sm">

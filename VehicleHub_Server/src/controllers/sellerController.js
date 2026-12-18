@@ -208,8 +208,9 @@ export const registerSeller = async (req, res) => {
         });
       }
 
-      // Keep the account details in sync with the application. The role stays BUYER
-      // until an admin approves. `phone` is @unique, so only update it when it's free.
+      // Keep the account details in sync with the application. The seller area opens now
+      // (a few vehicles until the admin approves, see utils/sellerAccount.js), so the role
+      // changes now too. `phone` is @unique, so only update it when it's free.
       // Same "+91…" format the phone sign-in uses, or the next sign-in would create a new account
       const phone = normalizePhone(data.phone);
       const phoneOwner = phone
@@ -219,6 +220,7 @@ export const registerSeller = async (req, res) => {
         where: { id: userId },
         data: {
           fullName: data.ownerName,
+          role: roleForSellerType(profileData.sellerType),
           ...(phone && !phoneOwner ? { phone } : {}),
         },
       });
@@ -279,6 +281,7 @@ export const getSellerStatus = async (req, res) => {
       select: {
         id: true,
         role: true,
+        appSeller: { select: { id: true } },
         sellerProfile: {
           select: {
             id: true, ownerName: true, businessName: true, sellerType: true,
@@ -293,15 +296,23 @@ export const getSellerStatus = async (req, res) => {
     const status = user.sellerProfile?.verificationStatus || null;
     const approvedRole = user.sellerProfile ? roleForSellerType(user.sellerProfile.sellerType) : null;
     const isApproved = status === "APPROVED" && SELLING_ROLES.includes(user.role);
+    // The seller area opens right after applying (and for app sellers); verification lifts the limit
+    // Applied before the seller area opened on applying: give them the seller role now
+    if (status === "PENDING" && user.role === "BUYER") {
+      user.role = roleForSellerType(user.sellerProfile.sellerType);
+      await prisma.user.update({ where: { id: user.id }, data: { role: user.role } });
+    }
+    const canSell = SELLING_ROLES.includes(user.role) && (["PENDING", "APPROVED"].includes(status) || Boolean(user.appSeller));
     return res.json({
       success: true,
       role: user.role,
       isSellerRegistered: !!user.sellerProfile,
       status, // null | PENDING | APPROVED | REJECTED | SUSPENDED
       isApproved,
-      // "Seller" (individual, one vehicle at a time) | "Dealer" (shop, many vehicles)
-      accountType: accountTypeLabel(isApproved ? user.role : approvedRole),
-      listingAllowance: isApproved ? await listingAllowance(user) : null,
+      canSell,
+      // "Seller" (individual) | "Dealer" (shop)
+      accountType: accountTypeLabel(canSell ? user.role : approvedRole),
+      listingAllowance: canSell ? await listingAllowance(user) : null,
       rejectReason: user.sellerProfile?.rejectReason || null,
       sellerProfile: user.sellerProfile,
     });
