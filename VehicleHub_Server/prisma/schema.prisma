@@ -229,6 +229,7 @@ model User {
   pushDevices              PushDevice[]
 
   @@index([subscriptionStatus])
+  appSeller                AppSeller?
 }
 
 model AuthSession {
@@ -987,4 +988,35 @@ model RevenueSnapshot {
   createdAt        DateTime @default(now())
 
   @@unique([periodType, periodLabel, periodStart])
+}
+
+// Someone selling from the Motor Konnect app. They can list as soon as their phone is verified by OTP;
+// a listing becomes "Verified" only after the admin approved this ID check AND the vehicle.
+// Website sellers / dealers use SellerProfile instead.
+model AppSeller {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  fullName        String
+  phone           String   @unique // "+91XXXXXXXXXX", verified by OTP on the Motor Konnect server
+  phoneVerifiedAt DateTime
+  whatsapp        String?
+  city            String
+  state           String
+
+  // ID check: NOT_SUBMITTED -> PENDING -> APPROVED | REJECTED
+  // The photos are encrypted before they are stored (utils/privateFiles.js); only the admin panel can open them.
+  idStatus       String    @default("NOT_SUBMITTED")
+  panFile        String?
+  aadhaarFile    String? // optional, masked Aadhaar only
+  idRejectReason String?
+  idSubmittedAt  DateTime?
+  idReviewedAt   DateTime?
+  idReviewedBy   String? // admin User.id
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([idStatus])
 }

@@ -58,7 +58,7 @@ export const VehicleDetailModal = ({ vehicle, onClose }) => {
                         <div className="grid gap-2.5 sm:grid-cols-2">
                             <Row icon={User} label="Seller / Business" value={vehicle.seller} />
                             <Row icon={ShieldCheck} label="Contact Name" value={vehicle.sellerName} />
-                            <Row icon={User} label="Email" value={vehicle.sellerEmail} />
+                            <Row icon={User} label="Email" value={vehicle.sellerEmail?.endsWith('@motorkonnect.invalid') ? 'Motor Konnect app seller' : vehicle.sellerEmail} />
                             <Row icon={User} label="Phone" value={vehicle.sellerPhone} />
                         </div>
                     </div>

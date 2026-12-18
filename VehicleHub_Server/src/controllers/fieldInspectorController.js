@@ -7,6 +7,7 @@
 // Workflow: admin assigns (ASSIGNED) -> inspector accepts (ACCEPTED) -> starts (IN_PROGRESS)
 //           -> saves each verification step -> submits the report (COMPLETED + result).
 // ============================================================
+import { verificationBlocker } from "../utils/appSeller.js";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { prisma } from "../config/db.js";
@@ -590,7 +591,9 @@ export const submitInspection = async (req, res, next) => {
     const finalNotes = String(b.finalNotes || "").trim() || null;
     const now = new Date();
 
-    const vehicle = await prisma.vehicle.findUnique({ where: { id: i.vehicleId }, select: { id: true, title: true, sellerId: true } });
+    const vehicle = await prisma.vehicle.findUnique({ where: { id: i.vehicleId }, select: { id: true, title: true, sellerId: true, rcFront: true } });
+    // Sold from the app and the seller's ID is not approved yet: it stays in the admin's queue
+    const blocked = result === "VERIFIED" && (await verificationBlocker(vehicle));
     await prisma.$transaction(async (tx) => {
       await tx.inspection.update({
         where: { id: i.id },
@@ -608,7 +611,7 @@ export const submitInspection = async (req, res, next) => {
         },
       });
       if (result === "VERIFIED") {
-        await tx.vehicle.update({ where: { id: i.vehicleId }, data: { isVerified: true, verificationPending: false, inspectionDate: now, inspectionRemarks: finalNotes } });
+        await tx.vehicle.update({ where: { id: i.vehicleId }, data: { ...(blocked ? {} : { isVerified: true, verificationPending: false }), inspectionDate: now, inspectionRemarks: finalNotes } });
       } else {
         await tx.vehicle.update({ where: { id: i.vehicleId }, data: { inspectionDate: now, inspectionRemarks: rejectionReason || correctionReason } });
       }

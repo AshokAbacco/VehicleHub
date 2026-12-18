@@ -45,7 +45,8 @@ const toSummary = (c, me, vehicle, blocks) => {
     id: c.id,
     otherUserId: other?.id || null,
     otherName: other?.role === "ADMIN" ? "VehicleHub Admin" : other?.sellerProfile?.businessName || other?.fullName || ROLE_LABEL[other?.role] || "User",
-    otherRole: ROLE_LABEL[other?.role] || "User",
+    // Someone selling from the app keeps the BUYER role, so the vehicle's owner decides
+    otherRole: other && vehicle?.sellerId === other.id && other.role === "BUYER" ? "Seller" : ROLE_LABEL[other?.role] || "User",
     vehicleId: c.vehicleId,
     vehicle: vehicle
       ? { id: vehicle.id, title: vehicle.title, price: vehicle.price, image: vehicle.thumbnail || vehicle.images?.[0] || null, status: vehicle.status, live: isLive(vehicle), isMine: vehicle.sellerId === me }
