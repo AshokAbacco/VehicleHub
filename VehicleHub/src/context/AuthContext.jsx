@@ -4,6 +4,7 @@
 // (e.g. an admin approves a seller application, or deactivates an account).
 import { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react';
 import { dashboardPathFor, normalizeRole } from '../utils/roleAccess.js';
+import { TRIAL_EXPIRED_EVENT } from '../utils/subscription.js';
 
 const normalizeUser = (nextUser) => {
     if (!nextUser) return null;
@@ -97,6 +98,23 @@ export const AuthProvider = ({ children }) => {
         if (user) refreshUser();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    // Plan state (Free Trial days left / expired) comes from the server: re-read it when the tab
+    // comes back into view, every 15 minutes, and straight away when the API says the trial ended.
+    const signedIn = Boolean(user);
+    useEffect(() => {
+        if (!signedIn) return undefined;
+        const onVisible = () => { if (document.visibilityState === 'visible') refreshUser(); };
+        const onExpired = () => refreshUser();
+        const timer = window.setInterval(refreshUser, 15 * 60 * 1000);
+        document.addEventListener('visibilitychange', onVisible);
+        window.addEventListener(TRIAL_EXPIRED_EVENT, onExpired);
+        return () => {
+            window.clearInterval(timer);
+            document.removeEventListener('visibilitychange', onVisible);
+            window.removeEventListener(TRIAL_EXPIRED_EVENT, onExpired);
+        };
+    }, [signedIn, refreshUser]);
 
     const value = useMemo(() => ({
         user,

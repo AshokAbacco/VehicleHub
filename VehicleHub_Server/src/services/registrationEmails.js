@@ -29,6 +29,8 @@ const rupees = (n) => `₹${Number(n || 0).toLocaleString("en-IN", { minimumFrac
 const durationText = (m) => (Number(m) === 12 ? "12 months (Yearly)" : Number(m) === 1 ? "1 month" : `${m} months`);
 const locationText = (l) => (l === "RURAL" ? "Rural" : "Urban");
 const planName = (pay) => (pay ? `Premium (${locationText(pay.locationCategory)}, ${durationText(pay.durationMonths)})` : "No plan purchased yet");
+// Free Trial registrations are active straight away (no admin approval)
+const trialPlanName = (r) => `30-Day Free Trial (ends ${dateIN(r.trialEndsAt)})`;
 
 const table = (rows) => `
   <table style="width:100%;border-collapse:collapse;border:1px solid #e2e8f0;margin:6px 0 18px">
@@ -66,9 +68,9 @@ const welcomeHtml = (r) =>
       ["Full Name", escapeHtml(r.fullName)],
       ["Email", escapeHtml(r.email)],
       ["Phone", escapeHtml(r.phone || "—")],
-      ["Selected Plan", escapeHtml(planName(r.payment))],
+      ["Selected Plan", escapeHtml(r.freeTrial ? trialPlanName(r) : planName(r.payment))],
       ["Registration Date", dateIN(r.registeredAt)],
-      ["Registration Status", '<span style="color:#b45309">Pending Admin Approval</span>'],
+      ["Registration Status", r.freeTrial ? '<span style="color:#047857">Active – Free Trial</span>' : '<span style="color:#b45309">Pending Admin Approval</span>'],
     ])}
 
     ${heading("Your Login Details")}
@@ -81,14 +83,22 @@ const welcomeHtml = (r) =>
       For your security we never send passwords by email. If you forget your password, contact our support team below and we'll help you reset it.
     </p>
 
-    <div style="margin:4px 0 18px;padding:14px 16px;background:#fffbeb;border:1px solid #fde68a;border-radius:10px">
+    ${r.freeTrial
+      ? `<div style="margin:4px 0 18px;padding:14px 16px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px">
+      <p style="margin:0 0 6px;color:#065f46;font-weight:bold">Your 30-day free trial is active</p>
+      <p style="margin:0 0 6px;color:#064e3b;font-size:13px">Your Seller/Dealer dashboard is ready to use now, with every feature included, until ${dateIN(r.trialEndsAt)}.</p>
+      <p style="margin:0;color:#064e3b;font-size:13px">We'll remind you on your dashboard 5 days before the trial ends. To keep using ${COMPANY.name} after that, choose a plan on the Pricing page.</p>
+    </div>
+
+    <p style="margin:0 0 6px">If you need any help, please contact our support team:</p>`
+      : `<div style="margin:4px 0 18px;padding:14px 16px;background:#fffbeb;border:1px solid #fde68a;border-radius:10px">
       <p style="margin:0 0 6px;color:#92400e;font-weight:bold">Important: Seller/Dealer Account Approval Required</p>
       <p style="margin:0 0 6px;color:#78350f;font-size:13px">Your Seller/Dealer account is currently awaiting Admin approval.</p>
       <p style="margin:0 0 6px;color:#78350f;font-size:13px">Until your account is approved, you will not have access to the Seller/Dealer dashboard or its selling features. In the meantime, you can use the application as a Buyer.</p>
       <p style="margin:0;color:#78350f;font-size:13px">Our Admin team will review your registration and aims to approve your account within 24 hours.</p>
     </div>
 
-    <p style="margin:0 0 6px">If you have not received approval within 24 hours, please contact our support team:</p>
+    <p style="margin:0 0 6px">If you have not received approval within 24 hours, please contact our support team:</p>`}
     <p style="margin:0 0 16px">${supportContacts()}</p>
 
     <p style="margin:0 0 16px">Thank you for choosing ${COMPANY.name}. We look forward to helping you grow your business!</p>
@@ -99,7 +109,7 @@ const welcomeHtml = (r) =>
 const adminHtml = (r) => {
   const pay = r.payment;
   return layout(
-    "New Seller/Dealer registration – approval required",
+    r.freeTrial ? "New Seller/Dealer registration – Free Trial (auto-approved)" : "New Seller/Dealer registration – approval required",
     `
     <p style="margin:0 0 12px">Dear Admin,</p>
     <p style="margin:0 0 6px">A new Seller/Dealer has successfully registered on ${COMPANY.name}.</p>
@@ -113,7 +123,7 @@ const adminHtml = (r) => {
       ["Email Address", escapeHtml(r.email)],
       ["Phone Number", escapeHtml(r.phone || "—")],
       ["Registration Date", dateIN(r.registeredAt)],
-      ["Registration Status", '<span style="color:#b45309">Pending Approval</span>'],
+      ["Registration Status", r.freeTrial ? '<span style="color:#047857">Active – Free Trial (auto-approved)</span>' : '<span style="color:#b45309">Pending Approval</span>'],
       ...(r.resubmitted ? [["Note", "Resubmitted after an earlier rejection"]] : []),
     ])}
 
@@ -125,7 +135,9 @@ const adminHtml = (r) => {
     ])}
 
     ${heading("Payment and Subscription Details")}
-    ${pay
+    ${r.freeTrial
+      ? table([["Selected Plan", "30-Day Free Trial"], ["Trial Ends", dateIN(r.trialEndsAt)], ["Payment", "No payment (Free Trial)"]])
+      : pay
       ? table([
           ["Selected Plan", "Premium"],
           ["Subscription Duration", durationText(pay.durationMonths)],
@@ -137,11 +149,16 @@ const adminHtml = (r) => {
         ])
       : table([["Selected Plan", "No plan purchased yet"], ["Payment", "No plan payment is linked to this registration"]])}
 
-    <div style="margin:4px 0 18px;padding:14px 16px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;color:#1e3a8a;font-size:13px">
+    ${r.freeTrial
+      ? `<div style="margin:4px 0 18px;padding:14px 16px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;color:#065f46;font-size:13px">
+      <p style="margin:0 0 6px"><strong>No action required:</strong> Free Trial registrations are approved automatically and the client already has full Seller/Dealer dashboard access.</p>
+      <p style="margin:0">The trial ends automatically after 30 days. If anything looks wrong, you can suspend the account (Admin dashboard → Sellers).</p>
+    </div>`
+      : `<div style="margin:4px 0 18px;padding:14px 16px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;color:#1e3a8a;font-size:13px">
       <p style="margin:0 0 6px"><strong>Action Required:</strong> Please approve this client as a Seller/Dealer so they can access the Seller/Dealer dashboard and start selling vehicles.</p>
       <p style="margin:0 0 6px">Until the account is approved, the client must not have access to Seller/Dealer dashboard features.</p>
       <p style="margin:0">Please ensure that the client's account role and permissions are updated correctly after approval (Admin dashboard → Sellers).</p>
-    </div>
+    </div>`}
 
     <p style="margin:0">Best regards,<br><strong>${COMPANY.name} System</strong></p>`,
     true, // to our own team — no MotorDesk contact details in the footer
@@ -157,7 +174,7 @@ export const sendRegistrationEmails = async ({ sellerProfileId, userId, resubmit
   try {
     const [profile, user, payment] = await Promise.all([
       prisma.sellerProfile.findUnique({ where: { id: sellerProfileId } }),
-      prisma.user.findUnique({ where: { id: userId }, select: { email: true, phone: true, fullName: true } }),
+      prisma.user.findUnique({ where: { id: userId }, select: { email: true, phone: true, fullName: true, subscriptionPlan: true, trialEndsAt: true } }),
       prisma.subscriptionPayment.findFirst({ where: { sellerProfileId, status: "SUCCESS" }, orderBy: { paidAt: "desc" } }),
     ]);
     if (!profile || !user) return;
@@ -171,6 +188,8 @@ export const sendRegistrationEmails = async ({ sellerProfileId, userId, resubmit
       payment,
       resubmitted,
       loginUrl: loginUrl(),
+      freeTrial: user.subscriptionPlan === "FREE_TRIAL" && Boolean(user.trialEndsAt),
+      trialEndsAt: user.trialEndsAt,
     };
   } catch (err) {
     console.error("Registration emails: could not load the registration:", err?.message);
@@ -187,7 +206,7 @@ export const sendRegistrationEmails = async ({ sellerProfileId, userId, resubmit
     sendMail({
       to: senderAddress(),
       replyTo: { name: r.fullName, address: r.email },
-      subject: "New Seller/Dealer Registration – Approval Required",
+      subject: r.freeTrial ? "New Seller/Dealer Registration – Free Trial Started" : "New Seller/Dealer Registration – Approval Required",
       html: adminHtml(r),
     }),
   ]);

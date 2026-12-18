@@ -18,6 +18,7 @@ import { AWAITING_REVIEW_WHERE } from "../utils/listingStatus.js";
 import { toVehicleDTO, vehicleStage, categoryEmoji } from "../utils/vehicleDto.js";
 import { inspectionInclude, toInspectionDTO, inspectionNo } from "../utils/inspectionDto.js";
 import { SELLING_ROLES, roleForSellerType, accountTypeLabel } from "../utils/sellerAccount.js";
+import { addMonths, subscriptionSummary } from "../utils/subscription.js";
 
 const ok = (res, data, message = "OK", status = 200) => res.status(status).json({ success: true, message, data });
 const fail = (res, message, status = 400) => res.status(status).json({ success: false, message });
@@ -308,13 +309,133 @@ export const deleteVehicle = async (req, res, next) => {
 // ============================================================
 const sellerUserSelect = {
   id: true, fullName: true, email: true, phone: true, role: true, isActive: true, createdAt: true,
+  // plan / subscription (Free Trial, paid)
+  subscriptionPlan: true, subscriptionStatus: true, trialStartedAt: true, trialEndsAt: true,
+  paidStartedAt: true, paidEndsAt: true, subscriptionPaymentStatus: true,
   sellerProfile: { include: { documents: { orderBy: { uploadedAt: "desc" } } } },
   vehicles: { select: { id: true, status: true, isApproved: true, price: true, soldPrice: true } },
 };
 
 const docUrl = (profile, type) => profile?.documents?.find((d) => d.type === type)?.fileUrl || null;
 
-const toAdminSeller = (u) => {
+// ------------------------------------------------------------
+// Plan of each seller / dealer (admin Sellers page)
+// ------------------------------------------------------------
+// Plan payments are linked to the account by userId (signed-in purchase / upgrade) or by
+// sellerProfileId (bought on the Pricing page, then registered). One query for all accounts.
+const DAY_MS = 24 * 60 * 60 * 1000;
+const planPaymentSelect = {
+  id: true, plan: true, locationCategory: true, durationMonths: true, amount: true, currency: true,
+  status: true, paidAt: true, invoiceNumber: true, razorpayPaymentId: true, userId: true, sellerProfileId: true,
+};
+const loadPlanPayments = async (users) => {
+  const userIds = users.map((u) => u.id);
+  const profileIds = users.map((u) => u.sellerProfile?.id).filter(Boolean);
+  const byUser = new Map(userIds.map((id) => [id, []]));
+  if (!userIds.length) return byUser;
+  const profileToUser = new Map(users.filter((u) => u.sellerProfile?.id).map((u) => [u.sellerProfile.id, u.id]));
+  const rows = await prisma.subscriptionPayment.findMany({
+    where: { status: "SUCCESS", OR: [{ userId: { in: userIds } }, ...(profileIds.length ? [{ sellerProfileId: { in: profileIds } }] : [])] },
+    orderBy: { paidAt: "asc" },
+    select: planPaymentSelect,
+  });
+  for (const r of rows) {
+    const owner = (r.sellerProfileId && profileToUser.get(r.sellerProfileId)) || r.userId;
+    if (byUser.has(owner) && !byUser.get(owner).some((x) => x.id === r.id)) byUser.get(owner).push(r);
+  }
+  return byUser;
+};
+
+const locationName = (c) => ({ URBAN: "Urban Cities", RURAL: "Rural Areas" }[c] || c || "");
+const monthsName = (m) => (Number(m) === 12 ? "12 Months (Yearly)" : `${m} ${Number(m) === 1 ? "Month" : "Months"}`);
+const daysLeft = (end, now) => (end ? Math.max(0, Math.ceil((new Date(end).getTime() - now.getTime()) / DAY_MS)) : null);
+
+const toAdminPlan = (u, payments = [], now = new Date()) => {
+  // Each paid period starts when it's paid for, or when the previous one ends (renewals stack)
+  let prevEnd = null;
+  const periods = payments.map((p) => {
+    const paidAt = new Date(p.paidAt);
+    const startsAt = prevEnd && prevEnd > paidAt ? prevEnd : paidAt;
+    const endsAt = addMonths(startsAt, p.durationMonths);
+    prevEnd = endsAt;
+    return {
+      id: p.id,
+      invoiceNumber: p.invoiceNumber || null,
+      paymentId: p.razorpayPaymentId,
+      plan: "Premium",
+      location: locationName(p.locationCategory),
+      duration: monthsName(p.durationMonths),
+      durationMonths: p.durationMonths,
+      amount: p.amount,
+      currency: p.currency || "INR",
+      paidAt: p.paidAt,
+      startsAt,
+      endsAt,
+      status: p.status,
+    };
+  });
+  const hadTrial = Boolean(u.trialStartedAt || u.subscriptionPlan === "FREE_TRIAL");
+  const trial = hadTrial ? { startedAt: u.trialStartedAt, endsAt: u.trialEndsAt } : null;
+
+  // Paid plan (bought now or earlier)
+  if (periods.length || u.subscriptionStatus === "PAID_ACTIVE") {
+    const latest = periods[periods.length - 1] || null;
+    // Dates saved on the account win (set when the plan was activated); else worked out from the payments
+    const startedAt = u.paidStartedAt || periods[0]?.startsAt || null;
+    const endsAt = u.paidEndsAt || latest?.endsAt || null;
+    const active = endsAt ? new Date(endsAt) > now : true;
+    return {
+      type: "PAID",
+      label: "Paid Plan",
+      planName: latest ? `Premium · ${latest.location} · ${latest.duration}` : "Premium",
+      status: active ? "PAID_ACTIVE" : "PAID_EXPIRED",
+      statusLabel: active ? "Active" : "Expired",
+      startedAt,
+      endsAt,
+      daysRemaining: active ? daysLeft(endsAt, now) : 0,
+      location: latest?.location || null,
+      duration: latest?.duration || null,
+      amount: latest?.amount ?? null,
+      totalPaid: periods.reduce((sum, p) => sum + (Number(p.amount) || 0), 0),
+      paymentStatus: u.subscriptionPaymentStatus || (latest ? "SUCCESS" : null),
+      lastPaidAt: latest?.paidAt || null,
+      upgradedFromTrial: hadTrial,
+      trial,
+      payments: periods.slice().reverse(), // newest first
+    };
+  }
+
+  // Free Trial
+  if (hadTrial) {
+    const sub = subscriptionSummary(u, now);
+    const expired = sub.status === "TRIAL_EXPIRED";
+    return {
+      type: "FREE_TRIAL",
+      label: "Trial User",
+      planName: "30-Day Free Trial",
+      status: expired ? "TRIAL_EXPIRED" : "TRIAL_ACTIVE",
+      statusLabel: expired ? "Trial Expired" : "Trial Active",
+      startedAt: u.trialStartedAt,
+      endsAt: u.trialEndsAt,
+      daysRemaining: expired ? 0 : sub.daysRemaining,
+      amount: 0,
+      totalPaid: 0,
+      paymentStatus: null,
+      upgradedFromTrial: false,
+      trial,
+      payments: [],
+    };
+  }
+
+  // Registered before plans existed (or never bought one)
+  return {
+    type: "NONE", label: "No Plan", planName: "No plan", status: null, statusLabel: "No plan",
+    startedAt: null, endsAt: null, daysRemaining: null, amount: null, totalPaid: 0, paymentStatus: null,
+    upgradedFromTrial: false, trial: null, payments: [],
+  };
+};
+
+const toAdminSeller = (u, payments = []) => {
   const p = u.sellerProfile;
   const vehicles = u.vehicles || [];
   const sold = vehicles.filter((v) => v.status === "SOLD");
@@ -355,6 +476,11 @@ const toAdminSeller = (u) => {
     rejectReason: p?.rejectReason || null,
     submittedAt: p?.submittedAt,
     reviewedAt: p?.reviewedAt,
+    registeredAt: u.createdAt,
+    country: p?.country || null,
+    whatsappNumber: p?.whatsappNumber || null,
+    // Plan: Free Trial (start / expiry, days left), Paid (plan, dates, amounts, payments) or none
+    plan: toAdminPlan(u, payments),
   };
 };
 
@@ -380,8 +506,9 @@ export const getSellers = async (req, res, next) => {
       orderBy: { createdAt: "desc" },
       select: sellerUserSelect,
     });
-    const sellers = users.map(toAdminSeller).sort((a, b) => new Date(b.submittedAt || 0) - new Date(a.submittedAt || 0));
-    const counts = await prisma.sellerProfile.groupBy({ by: ["verificationStatus"], where: { ...typeFilter, user: { appSeller: null } }, _count: { _all: true } });
+    const planPayments = await loadPlanPayments(users);
+    const sellers = users.map((u) => toAdminSeller(u, planPayments.get(u.id))).sort((a, b) => new Date(b.submittedAt || 0) - new Date(a.submittedAt || 0));
+    const counts = await prisma.sellerProfile.groupBy({ by: ["verificationStatus"], where: typeFilter, _count: { _all: true } });
     const countOf = (s) => counts.find((c) => c.verificationStatus === s)?._count._all || 0;
     return res.json({
       success: true,
@@ -416,7 +543,8 @@ export const getSellerDetail = async (req, res, next) => {
     const user = await findSellerUser(req.params.id);
     if (!user) return fail(res, "Seller not found", 404);
     const vehicles = await prisma.vehicle.findMany({ where: { sellerId: user.id }, orderBy: { createdAt: "desc" }, include: adminVehicleInclude });
-    const seller = { ...toAdminSeller(user), vehicles: vehicles.map(toAdminVehicle) };
+    const planPayments = await loadPlanPayments([user]);
+    const seller = { ...toAdminSeller(user, planPayments.get(user.id)), vehicles: vehicles.map(toAdminVehicle) };
     return res.json({ success: true, seller, data: seller });
   } catch (error) {
     next(error);

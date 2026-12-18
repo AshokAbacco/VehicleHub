@@ -9,7 +9,9 @@ import { store } from './store/store.js';
 import { Navbar } from './components/layout/Navbar.jsx';
 import { Footer } from './components/layout/Footer.jsx';
 import { SellerDashboardLayout } from './components/seller/SellerDashboardLayout.jsx';
-import { AuthProvider } from './context/AuthContext.jsx';
+import { AuthProvider, useAuth } from './context/AuthContext.jsx';
+import { TrialExpiredScreen } from './components/subscription/TrialExpiredNotice.jsx';
+import { isTrialExpired } from './utils/subscription.js';
 import { AuthGateProvider } from './context/AuthGateContext.jsx';
 import { HomePage } from './pages/public/HomePage.jsx';
 import { SearchPage } from './pages/public/SearchPage.jsx';
@@ -112,11 +114,14 @@ const RoleHome = () => {
 // Not signed in -> /login (then back here). Wrong role -> that user's own dashboard.
 const ProtectedRoute = ({ children, allowedRoles }) => {
   const { user, isAuthenticated } = useAuthGate();
+  const { logout } = useAuth();
   const location = useLocation();
   const userRole = normalizeRole(user?.role || user?.userRole);
   const allowed = (allowedRoles || []).map(normalizeRole);
 
   if (!isAuthenticated) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
+  // 30-day Free Trial over -> no dashboard until a plan is bought (the server refuses the data too)
+  if (isTrialExpired(user)) return <TrialExpiredScreen subscription={user.subscription} onSignOut={logout} />;
   if (allowedRoles && !allowed.includes(userRole)) return <Navigate to={dashboardPathFor(userRole)} replace />;
   return children;
 };

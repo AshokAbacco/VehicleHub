@@ -10,6 +10,7 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { useAuthGate } from '../../context/AuthGateContext.jsx';
 import { useLoginMutation } from '../../services/authApiSlice.js';
 import { dashboardPathFor } from '../../utils/roleAccess.js';
+import { TrialExpiredNotice } from '../../components/subscription/TrialExpiredNotice.jsx';
 
 const inputClass =
     'w-full rounded-xl border-2 border-slate-200 bg-slate-50 py-3 pl-11 pr-4 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-[#001f3f] focus:bg-white focus:outline-none';
@@ -67,12 +68,14 @@ export const PasswordInput = ({ value, onChange, name = 'password', placeholder 
 
 export const LoginPage = () => {
     const location = useLocation();
-    const { isAuthenticated, user, completeAuth } = useAuth();
+    const { isAuthenticated, user, completeAuth, logout } = useAuth();
     const { completeLogin } = useAuthGate();
     const [login, { isLoading }] = useLoginMutation();
     const [form, setForm] = useState({ identifier: '', password: '' });
     const [error, setError] = useState('');
     const [signingIn, setSigningIn] = useState(false); // stops the 'already signed in' redirect racing the post-login one
+    // 30-day Free Trial over: signed in (so the plan is bought for this same account), but no dashboard
+    const [expiredTrial, setExpiredTrial] = useState(null);
 
     // Opened while already signed in -> straight to their dashboard
     if (isAuthenticated && !signingIn) return <Navigate to={dashboardPathFor(user?.role)} replace />;
@@ -92,6 +95,10 @@ export const LoginPage = () => {
             setSigningIn(true);
             const res = await login({ identifier: form.identifier.trim(), password: form.password }).unwrap();
             const signedIn = completeAuth(res?.data?.user, res?.data?.accessToken);
+            if (res?.data?.trialExpired || signedIn?.subscription?.blocked) {
+                setExpiredTrial(signedIn?.subscription || {});
+                return; // stay here and show the "choose a plan" message
+            }
             await completeLogin(signedIn, location.state || {});
         } catch (err) {
             setSigningIn(false);
@@ -119,6 +126,15 @@ export const LoginPage = () => {
             }
         >
             <Helmet><title>Sign in | VehicleHub</title></Helmet>
+            {expiredTrial ? (
+                <div className="mt-7">
+                    <TrialExpiredNotice
+                        compact
+                        subscription={expiredTrial}
+                        onSignOut={() => { logout(); setExpiredTrial(null); setSigningIn(false); }}
+                    />
+                </div>
+            ) : (
             <form onSubmit={onSubmit} className="mt-7 space-y-4" noValidate>
                 <FormError message={error} />
                 <div>
@@ -153,6 +169,7 @@ export const LoginPage = () => {
                     {isLoading ? <Loader2 size={16} className="animate-spin" /> : <>Sign in <ArrowRight size={15} /></>}
                 </button>
             </form>
+            )}
         </AuthShell>
     );
 };

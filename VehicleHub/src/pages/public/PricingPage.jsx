@@ -1,23 +1,32 @@
 // VehicleHub/VehicleHub/src/pages/public/PricingPage.jsx
-// Pricing (/pricing): Premium plan for Urban (₹500/month) or Rural (₹350/month) areas, billed for
-// 1, 3, 6 or 12 months. "Get Premium" opens a short form -> Razorpay Checkout -> the backend
-// verifies the payment -> /seller-Register opens with the details filled in.
+// Pricing (/pricing): 30-Day Free Trial (no payment) and the Premium plan for Urban (₹500/month) or
+// Rural (₹350/month) areas, billed for 1, 3, 6 or 12 months.
+//   Free Trial  -> /seller-Register (no payment) -> dashboard straight away, for 30 days
+//   Premium     -> short form -> Razorpay Checkout -> the backend verifies the payment ->
+//                  new visitors: /seller-Register with the details filled in
+//                  signed-in seller / dealer (trial, expired trial, renewal): plan added to the same
+//                  account and back to their dashboard
 // The amount is always recalculated and checked on the backend; the browser's success
 // callback is never treated as proof of payment.
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
+import { toast } from 'react-hot-toast';
 import {
-    Check, Crown, Building2, Trees, X, Store, User, Phone, Mail, Loader2, Lock, AlertCircle, ShieldCheck,
+    Check, Crown, Building2, Trees, X, Store, User, Phone, Mail, Loader2, Lock, AlertCircle, ShieldCheck, Sparkles, ArrowRight,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import {
     useGetPricingPlansQuery, useCreatePlanOrderMutation, useVerifyPlanPaymentMutation, useCheckPlanAccountMutation,
-    PLAN_MONTHLY_PRICE, PLAN_DURATIONS, savePlanPrefill,
+    PLAN_MONTHLY_PRICE, PLAN_DURATIONS, savePlanPrefill, clearPlanPrefill,
 } from '../../services/pricingApiSlice.js';
 import { loadRazorpay } from '../../utils/razorpay.js';
 import { formatCurrency } from '../../utils/formatters.js';
+import { dashboardPathFor, normalizeRole } from '../../utils/roleAccess.js';
+import {
+    FREE_TRIAL_DAYS, FREE_TRIAL_PLAN, TRIAL_EXPIRED_MESSAGE, getSubscription, isTrialExpired,
+} from '../../utils/subscription.js';
 
 const LOCATIONS = [
     { value: 'URBAN', label: 'Urban Cities', hint: 'Metros and city limits', icon: Building2 },
@@ -32,6 +41,17 @@ const PREMIUM_FEATURES = [
     'Request field inspections for your vehicles',
     'Priority support from the MotorDesk team',
 ];
+
+const FREE_TRIAL_FEATURES = [
+    'Full dealer dashboard — every VehicleHub feature included',
+    'Add and manage your vehicle listings',
+    'Purchase requests and buyer enquiries',
+    'Request field inspections for your vehicles',
+    'A reminder on your dashboard 5 days before it ends',
+    'Upgrade to Premium anytime — your account and data stay',
+];
+
+const isSellingRole = (role) => ['seller', 'dealer'].includes(normalizeRole(role));
 
 const durationName = (m) => (m === 12 ? '12 months (Yearly)' : m === 1 ? '1 month' : `${m} months`);
 
@@ -65,7 +85,22 @@ export const PricingPage = () => {
     const [location, setLocation] = useState('URBAN');
     const [months, setMonths] = useState(1);
     const [formOpen, setFormOpen] = useState(false);
-    const { data } = useGetPricingPlansQuery();
+    const navigate = useNavigate();
+    const { user } = useAuth();
+    // refetch per account: Free Trial eligibility depends on who is signed in
+    const { data } = useGetPricingPlansQuery(user?.id || 'guest');
+    const subscription = getSubscription(user);
+    const trialExpired = isTrialExpired(user);
+
+    // Free Trial: visitors can always start one (registration checks again); signed-in accounts
+    // only when the server says so
+    const trialInfo = data?.data?.freeTrial;
+    const trialEligible = !user || (trialInfo ? trialInfo.eligible : false);
+    const startFreeTrial = () => {
+        const prefill = { plan: FREE_TRIAL_PLAN };
+        savePlanPrefill(prefill);
+        navigate('/seller-Register', { state: { planPrefill: prefill } });
+    };
 
     const monthly = data?.data?.monthly?.[location] ?? PLAN_MONTHLY_PRICE[location];
     const total = monthly * months;
@@ -81,9 +116,16 @@ export const PricingPage = () => {
                     <p className="text-xs font-bold uppercase tracking-[0.3em] text-[#001f3f]/60">Pricing</p>
                     <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">Simple pricing for your vehicle shop</h1>
                     <p className="mx-auto mt-3 max-w-xl text-sm text-slate-500 sm:text-base">
-                        One Premium plan, priced for where you sell. Choose your area and how long you want to subscribe.
+                        Try everything free for {FREE_TRIAL_DAYS} days, then one Premium plan priced for where you sell.
                     </p>
                 </div>
+
+                {trialExpired && (
+                    <div className="mx-auto mt-6 flex max-w-3xl items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3.5 text-sm text-amber-900" data-testid="pricing-trial-expired">
+                        <AlertCircle size={18} className="mt-0.5 shrink-0 text-amber-600" />
+                        <span><span className="font-semibold">{TRIAL_EXPIRED_MESSAGE}</span> Choose Premium below — it's added to your existing account and your dashboard opens again right after payment.</span>
+                    </div>
+                )}
 
                 {/* Location */}
                 <div className="mx-auto mt-8 grid max-w-xl grid-cols-2 gap-3" role="radiogroup" aria-label="Location">
@@ -131,8 +173,18 @@ export const PricingPage = () => {
                     </div>
                 </div>
 
+                <div className="mx-auto mt-8 grid max-w-5xl gap-6 lg:grid-cols-2 lg:items-start">
+                {/* 30-Day Free Trial */}
+                <FreeTrialCard
+                    user={user}
+                    subscription={subscription}
+                    eligible={trialEligible}
+                    reason={trialInfo?.reason}
+                    onStart={startFreeTrial}
+                />
+
                 {/* Premium plan */}
-                <div className="mx-auto mt-8 max-w-xl">
+                <div>
                     <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-200/60">
                         <div className="bg-gradient-to-br from-[#001f3f] via-[#002d5c] to-[#003d7a] px-6 py-6 text-white sm:px-8">
                             <div className="flex items-center justify-between gap-3">
@@ -191,6 +243,7 @@ export const PricingPage = () => {
                         ))}
                     </div>
                 </div>
+                </div>
             </div>
 
             {formOpen && (
@@ -201,6 +254,81 @@ export const PricingPage = () => {
                     onClose={() => setFormOpen(false)}
                 />
             )}
+        </div>
+    );
+};
+
+// ============================================================
+// 30-Day Free Trial card — no payment; registration opens straight after
+// ============================================================
+const FreeTrialCard = ({ user, subscription, eligible, reason, onStart }) => {
+    const onTrial = subscription?.status === 'TRIAL_ACTIVE';
+    const expired = Boolean(subscription?.blocked);
+    const days = Number(subscription?.daysRemaining) || 0;
+
+    return (
+        <div className="overflow-hidden rounded-3xl border-2 border-emerald-200 bg-white shadow-xl shadow-slate-200/60" data-testid="free-trial-card">
+            <div className="bg-gradient-to-br from-emerald-50 via-white to-[#e6f2ff] px-6 py-6 sm:px-8">
+                <div className="flex items-center justify-between gap-3">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1 text-xs font-bold uppercase tracking-wider text-white">
+                        <Sparkles size={13} /> Free Trial
+                    </span>
+                    <span className="text-xs font-medium text-emerald-700">No payment needed</span>
+                </div>
+                <div className="mt-4 flex flex-wrap items-end gap-x-2 gap-y-1">
+                    <span className="text-4xl font-black tracking-tight text-slate-900 sm:text-5xl">{formatCurrency(0)}</span>
+                    <span className="pb-1.5 text-sm font-semibold text-slate-600">for {FREE_TRIAL_DAYS} days</span>
+                </div>
+                <p className="mt-1 text-lg font-extrabold text-[#001f3f]">{FREE_TRIAL_DAYS} Days Free Trial</p>
+            </div>
+
+            <div className="px-6 py-6 sm:px-8">
+                <ul className="space-y-3">
+                    {FREE_TRIAL_FEATURES.map((f) => (
+                        <li key={f} className="flex items-start gap-3 text-sm text-slate-700">
+                            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+                                <Check size={13} />
+                            </span>
+                            {f}
+                        </li>
+                    ))}
+                </ul>
+
+                {onTrial ? (
+                    <>
+                        <p className="mt-6 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-center text-sm font-semibold text-emerald-800">
+                            Free Trial Active · {days} {days === 1 ? 'day' : 'days'} left
+                        </p>
+                        <Link
+                            to={dashboardPathFor(user?.role)}
+                            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-[#001f3f] py-3 text-sm font-bold text-[#001f3f] transition hover:bg-[#001f3f] hover:text-white"
+                        >
+                            Go to dashboard <ArrowRight size={15} />
+                        </Link>
+                    </>
+                ) : expired ? (
+                    <p className="mt-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-center text-sm text-amber-900">
+                        Your free trial has ended. Choose Premium to continue.
+                    </p>
+                ) : eligible ? (
+                    <button
+                        type="button"
+                        onClick={onStart}
+                        className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3.5 text-sm font-bold text-white shadow-md shadow-emerald-600/20 transition hover:bg-emerald-700"
+                    >
+                        <Sparkles size={16} /> Start {FREE_TRIAL_DAYS}-Day Free Trial
+                    </button>
+                ) : (
+                    <p className="mt-6 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-center text-sm text-slate-600">
+                        {reason || 'The free trial is only available for new seller and dealer registrations.'}
+                    </p>
+                )}
+                {!onTrial && !expired && (
+                    <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-xs text-slate-400">
+                        <ShieldCheck size={12} /> No card or payment details required
+                    </p>
+                )}
+            </div>
         </div>
     );
 };
@@ -226,7 +354,9 @@ const Field = ({ id, label, icon: Icon, error, ...props }) => (
 
 const PlanCheckoutModal = ({ location, months, amount, onClose }) => {
     const navigate = useNavigate();
-    const { user } = useAuth();
+    const { user, refreshUser } = useAuth();
+    // Signed-in seller / dealer (Free Trial, expired trial, renewal): the plan goes on this account
+    const upgradingAccount = isSellingRole(user?.role);
     const [form, setForm] = useState({
         shopName: '',
         fullName: user?.fullName || user?.name || '',
@@ -358,6 +488,14 @@ const PlanCheckoutModal = ({ location, months, amount, onClose }) => {
                         razorpay_signature: response.razorpay_signature,
                     }).unwrap();
                     const paid = res.data;
+                    // Added to the signed-in seller / dealer account -> full access again, back to the dashboard
+                    if (paid.accountActivated) {
+                        clearPlanPrefill();
+                        const fresh = await refreshUser();
+                        toast.success('Premium plan activated. Welcome back!');
+                        navigate(dashboardPathFor(fresh?.role || user?.role), { replace: true });
+                        return;
+                    }
                     const prefill = {
                         subscriptionPaymentId: paid.id,
                         shopName: paid.shopName,
@@ -449,7 +587,9 @@ const PlanCheckoutModal = ({ location, months, amount, onClose }) => {
                         )}
                     </button>
                     <p className="text-center text-xs text-slate-400">
-                        After payment you'll continue to seller registration with these details filled in.
+                        {upgradingAccount
+                            ? "After payment the plan is added to your account and you'll go straight back to your dashboard."
+                            : "After payment you'll continue to seller registration with these details filled in."}
                     </p>
                 </form>
             </div>

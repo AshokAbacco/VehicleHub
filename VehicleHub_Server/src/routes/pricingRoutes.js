@@ -20,7 +20,7 @@ const paymentLimiter = rateLimit({
   message: { success: false, message: "Too many payment attempts. Please wait a few minutes and try again." },
 });
 
-router.get("/plans", getPlans);
+router.get("/plans", authenticateUser, getPlans); // token optional: Free Trial eligibility + current plan
 router.post("/check-account", paymentLimiter, authenticateUser, checkAccount); // email / phone already registered?
 router.post("/order", paymentLimiter, authenticateUser, createOrder);
 router.post("/verify", paymentLimiter, authenticateUser, verifyPayment);

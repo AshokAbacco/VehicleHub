@@ -9,7 +9,7 @@
 // (OTP sign-in has been removed.)
 // ============================================================
 import bcrypt from "bcryptjs";
-import authService from "../services/authService.js";
+import authService, { publicUser } from "../services/authService.js";
 import { sendSuccess, sendError } from "../utils/response.js";
 import { validate } from "../middleware/validationMiddleware.js";
 import { registerSchema, loginSchema } from "../validations/authValidation.js";
@@ -35,7 +35,7 @@ export const login = [
   async (req, res, next) => {
     try {
       const result = await authService.login(req.body);
-      sendSuccess(res, "Login successful", result);
+      sendSuccess(res, result.trialExpired ? result.message : "Login successful", result);
     } catch (error) {
       next(error);
     }
@@ -103,28 +103,7 @@ export const changePassword = async (req, res, next) => {
 
 export const getCurrentUser = (req, res) => {
   if (!req.user) return sendError(res, "No authenticated user", 401);
-  // Never send the password hash to the browser
-  const { password, ...user } = req.user;
-  sendSuccess(res, "Current user fetched", { user });
+  // Never send the password hash to the browser; includes the plan state (Free Trial / paid)
+  const user = publicUser(req.user);
+  sendSuccess(res, "Current user fetched", { user, subscription: user.subscription });
 };
-
-// POST /api/auth/app-login { token } -> { user, accessToken }
-// The one-time link from the Motor Konnect app (utils/appWebLogin.js).
-export const appLogin = async (req, res, next) => {
-  try {
-    const userId = consumeWebLoginToken(req.body?.token);
-    if (!userId) return sendError(res, "This link has expired. Open VehicleHub from the app again.", 401);
-    const user = await prisma.user.findUnique({ where: { id: userId } });
-    if (!user) return sendError(res, "Account not found", 404);
-    if (user.isBlocked || !user.isActive) return sendError(res, "Your account has been blocked. Please contact VehicleHub.", 403);
-    const { password, ...rest } = user;
-    const email = /\.invalid$/.test(rest.email || "") ? null : rest.email; // app accounts have no email yet
-    sendSuccess(res, "Signed in", {
-      user: { ...rest, email, name: rest.fullName || "Seller", hasPassword: Boolean(password) },
-      accessToken: generateAccessToken(user),
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-

@@ -16,6 +16,8 @@ import bcrypt from "bcryptjs";
 import { generateAccessToken } from "../utils/generateToken.js";
 import { queueRegistrationEmails } from "../services/registrationEmails.js";
 import { SELLING_ROLES, roleForSellerType, listingAllowance, accountTypeLabel } from "../utils/sellerAccount.js";
+import { FREE_TRIAL_PLAN, freeTrialEligibility, trialWindow, paidPlanData, subscriptionSummary } from "../utils/subscription.js";
+import { publicUser } from "../services/authService.js";
 
 // ============================================================
 // Validation schemas
@@ -45,6 +47,8 @@ const sellerRegistrationSchema = z.object({
   whatsappNumber: z.string().optional().nullable(),
   // Pricing page: the verified plan payment this application continues from (optional)
   subscriptionPaymentId: z.string().max(64).optional().nullable(),
+  // Pricing page: "FREE_TRIAL" = 30-day Free Trial (no payment), anything else = the normal flow
+  plan: z.string().max(20).optional().nullable(),
 }).superRefine((d, ctx) => {
   // A dealer account is a shop — it needs the shop / business name
   if (d.sellerType === "Dealer" && !String(d.businessName || "").trim()) {
@@ -100,6 +104,18 @@ export const registerSeller = async (req, res) => {
       });
     }
     const data = parsed.data;
+    const freeTrial = String(data.plan || "").toUpperCase() === FREE_TRIAL_PLAN;
+    if (freeTrial && data.subscriptionPaymentId) {
+      return res.status(400).json({ message: "Choose either the Free Trial or a paid plan, not both." });
+    }
+    // Free Trial: new seller / dealer registrations only (never an account that had a trial,
+    // a plan or an earlier seller application). Visitors creating their account here qualify.
+    if (freeTrial && !isGuest) {
+      const eligibility = await freeTrialEligibility(req.user);
+      if (!eligibility.eligible) {
+        return res.status(409).json({ code: "FREE_TRIAL_NOT_ELIGIBLE", message: eligibility.reason });
+      }
+    }
 
     const whatsapp = resolveWhatsApp(data.whatsappSameAsPhone, data.whatsappNumber, data.phone);
     if (whatsapp.error) {
@@ -173,10 +189,15 @@ export const registerSeller = async (req, res) => {
       submittedAt: new Date(),
       reviewedAt: null,
       reviewedBy: null,
+      // Free Trial: active straight away, no admin approval needed (an admin can still suspend it)
+      ...(freeTrial ? { verificationStatus: "APPROVED", isApproved: true, reviewedAt: new Date() } : {}),
     };
+    const accountRole = roleForSellerType(profileData.sellerType);
+    // 30 days from this successful registration, by the server's clock
+    const trial = freeTrial ? trialWindow(new Date()) : null;
 
     let createdUser = null;
-    const result = await prisma.$transaction(async (tx) => {
+    const saved = await prisma.$transaction(async (tx) => {
       if (newAccount) {
         createdUser = await tx.user.create({
           data: { ...newAccount, role: "BUYER", fullName: data.ownerName, isActive: true },
@@ -189,11 +210,15 @@ export const registerSeller = async (req, res) => {
 
       // Plan bought on the Pricing page -> attach it to this application (only a verified,
       // not-yet-used payment; nothing happens if the id is wrong or already linked)
+      let linkedPayment = null;
       if (data.subscriptionPaymentId) {
-        await tx.subscriptionPayment.updateMany({
+        const linked = await tx.subscriptionPayment.updateMany({
           where: { id: data.subscriptionPaymentId, status: "SUCCESS", sellerProfileId: null },
           data: { sellerProfileId: profile.id, userId: userId },
         });
+        if (linked.count === 1) {
+          linkedPayment = await tx.subscriptionPayment.findUnique({ where: { id: data.subscriptionPaymentId } });
+        }
       }
 
       const docs = [
@@ -216,40 +241,76 @@ export const registerSeller = async (req, res) => {
       const phoneOwner = phone
         ? await tx.user.findFirst({ where: { phone, NOT: { id: userId } }, select: { id: true } })
         : null;
-      await tx.user.update({
+      const currentUser = await tx.user.findUnique({ where: { id: userId } });
+      const updatedUser = await tx.user.update({
         where: { id: userId },
         data: {
           fullName: data.ownerName,
           role: roleForSellerType(profileData.sellerType),
           ...(phone && !phoneOwner ? { phone } : {}),
+          // Free Trial: seller / dealer account now, trial dates saved
+          ...(freeTrial
+            ? {
+                role: accountRole,
+                subscriptionPlan: FREE_TRIAL_PLAN,
+                subscriptionStatus: "TRIAL_ACTIVE",
+                trialStartedAt: trial.trialStartedAt,
+                trialEndsAt: trial.trialEndsAt,
+                subscriptionPaymentStatus: null,
+              }
+            : {}),
+          // Paid plan linked -> record it (start / end dates)
+          ...(linkedPayment ? paidPlanData(currentUser, linkedPayment.durationMonths) : {}),
         },
       });
 
       await notifyAdmins(tx, {
         type: "SYSTEM_ALERT",
-        title: existing
-          ? `${data.sellerType === "Dealer" ? "Dealer" : "Seller"} application resubmitted`
-          : `New ${data.sellerType === "Dealer" ? "dealer" : "seller"} registration`,
-        message: `${data.businessName || data.ownerName} is waiting for verification.`,
-        metadata: { kind: "seller_registration", sellerUserId: userId, sellerProfileId: profile.id },
+        title: freeTrial
+          ? `New free trial ${data.sellerType === "Dealer" ? "dealer" : "seller"} (auto-approved)`
+          : existing
+            ? `${data.sellerType === "Dealer" ? "Dealer" : "Seller"} application resubmitted`
+            : `New ${data.sellerType === "Dealer" ? "dealer" : "seller"} registration`,
+        message: freeTrial
+          ? `${data.businessName || data.ownerName} started a 30-day free trial. Their account is active; you can suspend it from Sellers if needed.`
+          : `${data.businessName || data.ownerName} is waiting for verification.`,
+        metadata: { kind: "seller_registration", sellerUserId: userId, sellerProfileId: profile.id, ...(freeTrial ? { freeTrial: true } : {}) },
       });
 
       await tx.activityLog.create({
         data: {
           userId,
-          action: existing ? "seller.registration_resubmitted" : "seller.registration_submitted",
+          action: freeTrial ? "seller.free_trial_started" : existing ? "seller.registration_resubmitted" : "seller.registration_submitted",
           entityType: "SellerProfile",
           entityId: profile.id,
-          metadata: { businessName: data.businessName, sellerType: data.sellerType },
+          metadata: {
+            businessName: data.businessName,
+            sellerType: data.sellerType,
+            ...(freeTrial ? { trialStartedAt: trial.trialStartedAt, trialEndsAt: trial.trialEndsAt } : {}),
+          },
         },
       });
 
-      return profile;
+      return { profile, user: updatedUser };
     });
+    const { profile: result, user: savedUser } = saved;
 
     // Saved -> welcome email to the client + approval email to the admin (MS_SMTP_USER).
     // In the background: an email problem never fails or repeats the registration.
     queueRegistrationEmails({ sellerProfileId: result.id, userId, resubmitted: Boolean(existing) });
+
+    if (freeTrial) {
+      // Active straight away -> the browser opens the seller / dealer dashboard
+      return res.status(201).json({
+        success: true,
+        freeTrial: true,
+        message: "Your 30-day free trial has started. Welcome to VehicleHub!",
+        sellerProfile: { id: result.id, verificationStatus: result.verificationStatus },
+        user: publicUser(savedUser),
+        subscription: subscriptionSummary(savedUser),
+        ...(createdUser ? { accessToken: generateAccessToken(savedUser) } : {}),
+      });
+    }
 
     return res.status(201).json({
       success: true,
@@ -315,6 +376,7 @@ export const getSellerStatus = async (req, res) => {
       listingAllowance: canSell ? await listingAllowance(user) : null,
       rejectReason: user.sellerProfile?.rejectReason || null,
       sellerProfile: user.sellerProfile,
+      subscription: subscriptionSummary(req.user), // Free Trial / paid plan state
     });
   } catch (error) {
     console.error("SELLER STATUS ERROR:", error);

@@ -1,6 +1,9 @@
+// src\components\seller\SellerDashboardLayout.jsx
+
 import { useState, useEffect } from 'react';
 import { SellerNavbar } from './SellerNavbar.jsx';
 import { SellerSidebar } from './SellerSidebar.jsx';
+import { TrialStatusBanner } from '../subscription/TrialStatusBanner.jsx';
 
 export const SellerDashboardLayout = ({ children }) => {
     const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -40,7 +43,10 @@ export const SellerDashboardLayout = ({ children }) => {
             <SellerNavbar onOpenSidebar={() => setMobileDrawerOpen(true)} />
 
             <main className="min-h-screen pt-[104px] transition-all duration-200 sm:pt-[84px] lg:pl-[76px] lg:pt-20">
-                <div className="mx-auto max-w-8xl animate-fadeInUp px-3 py-5 sm:px-5 sm:py-6 lg:px-8">{children}</div>
+                <div className="mx-auto max-w-8xl animate-fadeInUp px-3 py-5 sm:px-5 sm:py-6 lg:px-8">
+                    <TrialStatusBanner />
+                    {children}
+                </div>
             </main>
         </div>
     );

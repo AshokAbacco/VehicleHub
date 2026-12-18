@@ -12,6 +12,7 @@ import { SellerDetailModal } from '../../components/admin/SellerDetailModal.jsx'
 import { SellerVerificationModal } from '../../components/admin/SellerVerificationModal.jsx';
 import { AdminLoading, AdminError, AdminEmpty } from './AdminState.jsx';
 import { formatINR } from '../../utils/formatCurrency.js';
+import { PlanBadge, PlanStrip } from './SellerPlanInfo.jsx';
 
 const TABS = [
     { id: 'APPROVED', label: 'Active' },
@@ -23,6 +24,13 @@ const TYPES = [
     { id: 'ALL', label: 'All' },
     { id: 'Seller', label: 'Sellers' },
     { id: 'Dealer', label: 'Dealers' },
+];
+
+const PLAN_FILTERS = [
+    { id: 'ALL', label: 'All plans' },
+    { id: 'FREE_TRIAL', label: 'Trial users' },
+    { id: 'PAID', label: 'Paid plans' },
+    { id: 'NONE', label: 'No plan' },
 ];
 
 const TypeBadge = ({ type }) => (
@@ -37,6 +45,7 @@ export const SellersPage = () => {
     const [tab, setTab] = useState('APPROVED');
     const [search, setSearch] = useState('');
     const [type, setType] = useState('ALL');
+    const [planFilter, setPlanFilter] = useState('ALL');
     const [selected, setSelected] = useState(null);
     const [reviewing, setReviewing] = useState(null);
 
@@ -48,12 +57,16 @@ export const SellersPage = () => {
     const ofType = useMemo(() => all.filter((s) => type === 'ALL' || s.accountType === type), [all, type]);
     const counts = useMemo(() => ofType.reduce((acc, s) => ({ ...acc, [s.verificationStatus]: (acc[s.verificationStatus] || 0) + 1 }), {}), [ofType]);
 
+    // Plan counts for the current tab (Trial users / Paid / No plan)
+    const inTab = useMemo(() => ofType.filter((s) => s.verificationStatus === tab), [ofType, tab]);
+    const planCounts = useMemo(() => inTab.reduce((acc, s) => ({ ...acc, [s.plan?.type || 'NONE']: (acc[s.plan?.type || 'NONE'] || 0) + 1 }), { ALL: inTab.length }), [inTab]);
+
     const visible = useMemo(() => {
         const q = search.trim().toLowerCase();
-        return ofType
-            .filter((s) => s.verificationStatus === tab)
-            .filter((s) => !q || [s.name, s.ownerName, s.businessName, s.email, s.phone].filter(Boolean).some((f) => String(f).toLowerCase().includes(q)));
-    }, [ofType, tab, search]);
+        return inTab
+            .filter((s) => planFilter === 'ALL' || (s.plan?.type || 'NONE') === planFilter)
+            .filter((s) => !q || [s.name, s.ownerName, s.businessName, s.email, s.phone, s.plan?.label, s.plan?.planName].filter(Boolean).some((f) => String(f).toLowerCase().includes(q)));
+    }, [inTab, planFilter, search]);
 
     const handleApprove = async (seller) => {
         try {
@@ -103,6 +116,17 @@ export const SellersPage = () => {
                         </button>
                     ))}
                 </div>
+                <div className="flex w-fit shrink-0 gap-1 rounded-full border border-slate-200 bg-white p-1" data-testid="plan-filter">
+                    {PLAN_FILTERS.map((f) => (
+                        <button
+                            key={f.id}
+                            onClick={() => setPlanFilter(f.id)}
+                            className={`whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-semibold transition ${planFilter === f.id ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+                        >
+                            {f.label} ({planCounts[f.id] || 0})
+                        </button>
+                    ))}
+                </div>
                 <div className="flex w-fit shrink-0 gap-1 rounded-full border border-slate-200 bg-white p-1">
                     {TYPES.map((t) => (
                         <button
@@ -128,7 +152,7 @@ export const SellersPage = () => {
             ) : visible.length === 0 ? (
                 <AdminEmpty
                     icon={UserCircle2}
-                    title={search ? 'No sellers match your search' : tab === 'PENDING' ? 'No pending registrations' : tab === 'REJECTED' ? 'No rejected applications' : type === 'Dealer' ? 'No approved dealers yet' : type === 'Seller' ? 'No approved sellers yet' : 'No approved sellers or dealers yet'}
+                    title={search ? 'No sellers match your search' : planFilter !== 'ALL' ? 'No sellers with this plan here' : tab === 'PENDING' ? 'No pending registrations' : tab === 'REJECTED' ? 'No rejected applications' : type === 'Dealer' ? 'No approved dealers yet' : type === 'Seller' ? 'No approved sellers yet' : 'No approved sellers or dealers yet'}
                 />
             ) : tab === 'APPROVED' ? (
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -147,7 +171,7 @@ export const SellersPage = () => {
                                     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#001f3f] to-[#003366] text-base font-bold text-white">{s.name?.[0]?.toUpperCase()}</div>
                                     <div className="min-w-0">
                                         <p className="flex items-center gap-1 truncate font-semibold text-slate-900">{s.name} {s.verified && <ShieldCheck size={13} className="shrink-0 text-[#001f3f]" />} <TypeBadge type={s.accountType} /></p>
-                                        <p className="truncate text-xs text-slate-400">{s.type}{s.businessName && s.ownerName ? ` · ${s.ownerName}` : ''}</p>
+                                        <p className="flex min-w-0 items-center gap-1.5 text-xs text-slate-400"><span className="truncate">{s.type}{s.businessName && s.ownerName ? ` · ${s.ownerName}` : ''}</span> <PlanBadge plan={s.plan} /></p>
                                     </div>
                                 </div>
                                 <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${s.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>{s.isActive ? s.status : 'Inactive'}</span>
@@ -157,6 +181,7 @@ export const SellersPage = () => {
                                 <div><p className="font-bold text-slate-900">{s.soldCount}</p><p className="text-[11px] text-slate-400">Sold · {formatINR(s.revenue)}</p></div>
                                 <div><p className="font-bold text-slate-900">{s.joined}</p><p className="text-[11px] text-slate-400">Joined</p></div>
                             </div>
+                            <PlanStrip plan={s.plan} />
                         </button>
                     ))}
                 </div>
@@ -169,7 +194,7 @@ export const SellersPage = () => {
                                     {(s.businessName || s.ownerName || '?')[0].toUpperCase()}
                                 </div>
                                 <div className="min-w-0">
-                                    <p className="flex items-center gap-1.5 truncate font-semibold text-slate-900">{s.businessName || s.ownerName} <TypeBadge type={s.accountType} /></p>
+                                    <p className="flex items-center gap-1.5 truncate font-semibold text-slate-900">{s.businessName || s.ownerName} <TypeBadge type={s.accountType} /> <PlanBadge plan={s.plan} /></p>
                                     <p className="truncate text-xs text-slate-500">{s.ownerName} · {s.accountType === 'Dealer' ? 'Dealer application' : 'Seller application'} · {s.email} · {submittedLabel(s.submittedAt)}</p>
                                     {tab === 'PENDING' ? (
                                         <span className="mt-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700">PENDING VERIFICATION</span>
