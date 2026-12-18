@@ -1,6 +1,6 @@
 // VehicleHub/VehicleHub/src/hooks/useSellerArea.js
 // The seller dashboard is shared by two login roles:
-//   Seller -> /seller/dashboard/...  (individual, one vehicle at a time)
+//   Seller -> /seller/dashboard/...  (individual)
 //   Dealer -> /dealer/dashboard/...  (shop / business, many vehicles)
 // Use `to('add-vehicle')` instead of hardcoding "/seller/dashboard/add-vehicle".
 import { useAuth } from '../context/AuthContext.jsx';

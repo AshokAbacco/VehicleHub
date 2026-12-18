@@ -308,7 +308,7 @@ export const SellerProfilePage = () => {
                             )}
                             {/* Account type decides Seller vs Dealer access — set by the admin-approved application, not editable */}
                             <Field label="Account Type">
-                                <input disabled className={inputClass} value={form.sellerType === 'Dealer' ? 'Dealer (shop — many vehicles)' : 'Seller (individual — one vehicle)'} />
+                                <input disabled className={inputClass} value={form.sellerType === 'Dealer' ? 'Dealer (shop)' : 'Seller (individual)'} />
                             </Field>
                             <Field label="GST Number">
                                 <input disabled={!editing} className={inputClass} value={form.gstNumber} onChange={(e) => set('gstNumber', e.target.value)} />

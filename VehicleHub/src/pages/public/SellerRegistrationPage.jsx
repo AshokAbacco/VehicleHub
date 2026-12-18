@@ -125,8 +125,8 @@ export const SellerRegistration = () => {
         if (!user) { setApplication(null); return undefined; }
         fetchSellerStatus().then((st) => {
             if (cancelled) return;
-            if (st?.isApproved) {
-                // Already an approved seller — go straight to the seller dashboard
+            if (st?.canSell || st?.isApproved) {
+                // Already selling — go straight to the seller dashboard
                 openSellerArea({ navigate, user, completeAuth });
                 return;
             }
@@ -226,7 +226,14 @@ export const SellerRegistration = () => {
                 completeAuth(response.user, response.accessToken);
             }
 
-            // Under review now — the seller dashboard opens once an admin approves
+            clearPlanPrefill(); // the plan is now attached to this application
+            toast.success('Application sent. You can add up to 5 vehicles now; once we verify your profile there is no limit.');
+            // The seller dashboard opens straight away (the admin checks the application meanwhile)
+            const signedIn = isGuest ? response?.user : user;
+            if (signedIn) {
+                await openSellerArea({ navigate, user: signedIn, completeAuth });
+                return;
+            }
             setApplication({
                 status: 'PENDING',
                 isSellerRegistered: true,
@@ -236,8 +243,6 @@ export const SellerRegistration = () => {
                     submittedAt: new Date().toISOString(),
                 },
             });
-            clearPlanPrefill(); // the plan is now attached to this application
-            toast.success(response?.message || 'Registration submitted. An admin will review it shortly.');
             window.scrollTo({ top: 0, behavior: 'smooth' });
 
         } catch (error) {
@@ -269,7 +274,7 @@ export const SellerRegistration = () => {
                             Register as a seller and start listing premium vehicles.
                         </h1>
                         <p className="max-w-2xl text-sm leading-7 text-slate-500 sm:text-base">
-                            Your application is reviewed by our admin team, typically within 24 hours. Once verified, Sellers list one vehicle at a time and Dealers can list as many as they like.
+                            Start listing right after you apply: up to 5 unsold vehicles while our team verifies your profile (usually within 24 hours), and as many as you like once verified.
                         </p>
                         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
                             {[
