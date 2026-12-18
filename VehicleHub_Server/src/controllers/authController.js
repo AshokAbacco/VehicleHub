@@ -9,7 +9,7 @@
 // (OTP sign-in has been removed.)
 // ============================================================
 import bcrypt from "bcryptjs";
-import authService from "../services/authService.js";
+import authService, { publicUser } from "../services/authService.js";
 import { sendSuccess, sendError } from "../utils/response.js";
 import { validate } from "../middleware/validationMiddleware.js";
 import { registerSchema, loginSchema } from "../validations/authValidation.js";
@@ -33,7 +33,7 @@ export const login = [
   async (req, res, next) => {
     try {
       const result = await authService.login(req.body);
-      sendSuccess(res, "Login successful", result);
+      sendSuccess(res, result.trialExpired ? result.message : "Login successful", result);
     } catch (error) {
       next(error);
     }
@@ -101,7 +101,7 @@ export const changePassword = async (req, res, next) => {
 
 export const getCurrentUser = (req, res) => {
   if (!req.user) return sendError(res, "No authenticated user", 401);
-  // Never send the password hash to the browser
-  const { password, ...user } = req.user;
-  sendSuccess(res, "Current user fetched", { user });
+  // Never send the password hash to the browser; includes the plan state (Free Trial / paid)
+  const user = publicUser(req.user);
+  sendSuccess(res, "Current user fetched", { user, subscription: user.subscription });
 };

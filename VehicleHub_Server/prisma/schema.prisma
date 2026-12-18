@@ -78,6 +78,13 @@ enum SubscriptionStatus {
   EXPIRED
 }
 
+// User.subscriptionStatus — the account's plan state (Free Trial / paid)
+enum AccountSubscriptionStatus {
+  TRIAL_ACTIVE
+  TRIAL_EXPIRED
+  PAID_ACTIVE
+}
+
 enum SellerType {
   INDIVIDUAL
   DEALER
@@ -181,6 +188,16 @@ model User {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
+  // Plan / subscription (seller & dealer accounts). All null on accounts created before the
+  // Free Trial existed — those accounts are never checked or changed by the trial logic.
+  subscriptionPlan          String? // "FREE_TRIAL" | "PREMIUM"
+  subscriptionStatus        AccountSubscriptionStatus?
+  trialStartedAt            DateTime?
+  trialEndsAt               DateTime? // trialStartedAt + 30 days (set by the server)
+  paidStartedAt             DateTime?
+  paidEndsAt                DateTime?
+  subscriptionPaymentStatus PaymentStatus?
+
   // Seller-specific profile (1:1, only populated when role = SELLER/DEALER)
   sellerProfile SellerProfile?
 
@@ -210,6 +227,8 @@ model User {
   blocksMade               UserBlock[]               @relation("BlocksMade")
   blocksReceived           UserBlock[]               @relation("BlocksReceived")
   pushDevices              PushDevice[]
+
+  @@index([subscriptionStatus])
 }
 
 model AuthSession {

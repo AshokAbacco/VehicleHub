@@ -20,6 +20,7 @@ import crypto from "crypto";
 import { prisma } from "../config/db.js";
 import { normalizePhone } from "../utils/phone.js";
 import { queueInvoiceEmail } from "../services/invoiceEmail.js";
+import { TRIAL_DAYS, TRIAL_REMINDER_DAYS, freeTrialEligibility, paidPlanData, subscriptionSummary } from "../utils/subscription.js";
 
 // ---------- plans & prices ----------
 export const PLAN = "PREMIUM";
@@ -118,6 +119,9 @@ const toPublic = (p) => ({
   razorpayPaymentId: p.razorpayPaymentId,
   status: p.status,
   paidAt: p.paidAt,
+  // true when the plan was added to an existing seller / dealer account (Free Trial upgrade or
+  // renewal): access is restored and the browser goes back to the dashboard, not registration
+  accountActivated: Boolean(p.accountActivated),
 });
 
 // ---------- existing accounts ----------
@@ -160,7 +164,15 @@ export const checkAccount = async (req, res, next) => {
 // ============================================================
 // GET /api/pricing/plans
 // ============================================================
-export const getPlans = (req, res) => {
+export const getPlans = async (req, res) => {
+  // Free Trial: anyone signed out may start one (registration checks again); a signed-in account
+  // only if it has never had a trial, a plan or a seller application
+  let freeTrialEligible = { eligible: true };
+  try {
+    freeTrialEligible = await freeTrialEligibility(req.user || null);
+  } catch (err) {
+    console.error("Pricing: free trial eligibility check failed:", err?.message);
+  }
   const build = (location) =>
     DURATIONS.map((months) => ({ months, label: durationLabel(months), amount: planAmount(location, months), monthly: MONTHLY_PRICE[location] }));
   res.json({
@@ -172,6 +184,16 @@ export const getPlans = (req, res) => {
       monthly: MONTHLY_PRICE,
       prices: { URBAN: build("URBAN"), RURAL: build("RURAL") },
       paymentsEnabled: razorpayConfigured(),
+      freeTrial: {
+        plan: "FREE_TRIAL",
+        days: TRIAL_DAYS,
+        reminderDays: TRIAL_REMINDER_DAYS,
+        amount: 0,
+        eligible: freeTrialEligible.eligible,
+        reason: freeTrialEligible.reason || null,
+      },
+      // The signed-in account's current plan state (null for visitors)
+      subscription: req.user ? req.subscription || subscriptionSummary(req.user) : null,
     },
   });
 };
@@ -279,6 +301,12 @@ export const verifyPayment = async (req, res) => {
 // ============================================================
 const fail = (code, message, extra = {}) => ({ code, body: { success: false, message, ...extra } });
 
+// Is a paid plan active on this account? (repeat /verify calls answer the same as the first one)
+const isPlanOnAccount = async (userId) => {
+  const u = await prisma.user.findUnique({ where: { id: userId }, select: { subscriptionStatus: true } });
+  return u?.subscriptionStatus === "PAID_ACTIVE";
+};
+
 const confirmAndSavePayment = async (orderId, paymentId, fallbackUserId = null) => {
   try {
     return await confirmAndSaveUnsafe(orderId, paymentId, fallbackUserId);
@@ -295,7 +323,8 @@ const confirmAndSaveUnsafe = async (orderId, paymentId, fallbackUserId) => {
   });
   if (existing) {
     if (existing.razorpayPaymentId !== paymentId) return fail(409, "This order has already been paid.");
-    return { code: 200, body: { success: true, message: "Payment verified", data: toPublic(existing) } };
+    const activated = Boolean(existing.sellerProfileId && existing.userId && (await isPlanOnAccount(existing.userId)));
+    return { code: 200, body: { success: true, message: "Payment verified", data: toPublic({ ...existing, accountActivated: activated }) } };
   }
 
   try {
@@ -328,24 +357,41 @@ const confirmAndSaveUnsafe = async (orderId, paymentId, fallbackUserId) => {
     // 3) Verified -> save exactly one SUCCESS row (unique order + payment ids)
     let row;
     let created = false;
+    let accountActivated = false;
+    const ownerId = n.userId || fallbackUserId || null;
     try {
-      row = await prisma.subscriptionPayment.create({
-        data: {
-          shopName: n.shopName,
-          fullName: n.fullName,
-          phone: n.phone,
-          email: n.email,
-          plan: PLAN,
-          locationCategory: n.locationCategory,
-          durationMonths: Number(n.durationMonths),
-          amount: order.amount / 100,
-          currency: "INR",
-          razorpayOrderId: orderId,
-          razorpayPaymentId: paymentId,
-          status: "SUCCESS",
-          paidAt: payment.created_at ? new Date(payment.created_at * 1000) : new Date(),
-          userId: n.userId || fallbackUserId || null,
-        },
+      row = await prisma.$transaction(async (tx) => {
+        const saved = await tx.subscriptionPayment.create({
+          data: {
+            shopName: n.shopName,
+            fullName: n.fullName,
+            phone: n.phone,
+            email: n.email,
+            plan: PLAN,
+            locationCategory: n.locationCategory,
+            durationMonths: Number(n.durationMonths),
+            amount: order.amount / 100,
+            currency: "INR",
+            razorpayOrderId: orderId,
+            razorpayPaymentId: paymentId,
+            status: "SUCCESS",
+            paidAt: payment.created_at ? new Date(payment.created_at * 1000) : new Date(),
+            userId: ownerId,
+          },
+        });
+        // Bought while signed in to an approved seller / dealer account (Free Trial upgrade, an
+        // expired trial, or a renewal) -> activate it on that same account right away. Same
+        // user, same business profile, same records: nothing is created twice. Saved in the same
+        // transaction as the payment, so a plan is never active without a verified payment.
+        const owner = ownerId
+          ? await tx.user.findUnique({ where: { id: ownerId }, include: { sellerProfile: { select: { id: true, verificationStatus: true } } } })
+          : null;
+        if (owner?.sellerProfile?.verificationStatus === "APPROVED") {
+          await tx.subscriptionPayment.update({ where: { id: saved.id }, data: { sellerProfileId: owner.sellerProfile.id } });
+          await tx.user.update({ where: { id: owner.id }, data: paidPlanData(owner, Number(n.durationMonths)) });
+          accountActivated = true;
+        }
+        return saved;
       });
       created = true;
     } catch (e) {
@@ -358,7 +404,8 @@ const confirmAndSaveUnsafe = async (orderId, paymentId, fallbackUserId) => {
     // the claim inside sendInvoiceForPayment stops a second email for the same payment)
     if (created) queueInvoiceEmail(row.id);
 
-    return { code: 201, body: { success: true, message: "Payment verified", data: toPublic(row) } };
+    if (!created) accountActivated = Boolean(row.sellerProfileId && row.userId && (await isPlanOnAccount(row.userId)));
+    return { code: 201, body: { success: true, message: "Payment verified", data: toPublic({ ...row, accountActivated }) } };
   } catch (err) {
     console.error("Pricing confirm failed:", err.status || "", err.code || "", err.message);
     return fail(502, "We couldn't confirm your payment with Razorpay just now. Please don't pay again — try refreshing in a minute or contact support.");

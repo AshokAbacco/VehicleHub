@@ -4,13 +4,15 @@ import bcrypt from "bcryptjs";
 import { prisma } from "../config/db.js";
 import { generateAccessToken } from "../utils/generateToken.js";
 import { normalizePhone } from "../utils/phone.js";
+import { markTrialExpiredIfDue, subscriptionSummary, TRIAL_EXPIRED_MESSAGE } from "../utils/subscription.js";
 
 const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 
 // Never send the password hash to the browser
-const publicUser = (user) => {
+// (with the server-worked-out plan state: Free Trial days left, expired, paid…)
+export const publicUser = (user) => {
   const { password, ...rest } = user;
-  return { ...rest, name: rest.fullName || rest.email };
+  return { ...rest, name: rest.fullName || rest.email, subscription: subscriptionSummary(user) };
 };
 
 const isEmail = (value) => String(value).includes("@");
@@ -61,7 +63,14 @@ class AuthService {
     if (user.isBlocked) throw httpError("Your account has been blocked. Please contact VehicleHub.", 403);
     if (!user.isActive) throw httpError("Your account is inactive. Please contact VehicleHub.", 403);
 
-    return { user: publicUser(user), accessToken: generateAccessToken(user) };
+    // Free Trial over: sign-in still works (so the plan can be bought for this same account), but
+    // the reply says so and every protected request is refused until a plan is paid for.
+    const current = await markTrialExpiredIfDue(user);
+    const result = { user: publicUser(current), accessToken: generateAccessToken(current) };
+    if (result.user.subscription.blocked) {
+      return { ...result, trialExpired: true, message: TRIAL_EXPIRED_MESSAGE };
+    }
+    return result;
   }
 }
 

@@ -5,7 +5,7 @@ import { Helmet } from "react-helmet-async";
 import { toast } from 'react-hot-toast'; // the app renders react-hot-toast's <Toaster>
 import {
     ShieldCheck, Camera, FileText, Home, MapPin, Phone,
-    Building2, CreditCard, Landmark, CheckCircle2, User, Clock, XCircle, Loader2, Search, Lock, Eye, EyeOff,
+    Building2, CreditCard, Landmark, CheckCircle2, User, Clock, XCircle, Loader2, Search, Lock, Eye, EyeOff, Sparkles,
 } from "lucide-react";
 import { FaWhatsapp } from "react-icons/fa";
 import { useAuth } from "../../context/AuthContext.jsx";
@@ -17,6 +17,8 @@ import { useRegisterSellerMutation } from "../../services/sellerApiSlice.js";
 import { isValidWhatsApp } from "../../utils/whatsapp.js";
 import { readPlanPrefill, clearPlanPrefill } from "../../services/pricingApiSlice.js";
 import { formatCurrency } from "../../utils/formatters.js";
+import { dashboardPathFor } from "../../utils/roleAccess.js";
+import { FREE_TRIAL_DAYS, FREE_TRIAL_PLAN } from "../../utils/subscription.js";
 
 const initialFormData = {
 
@@ -101,6 +103,8 @@ export const SellerRegistration = () => {
     // Premium plan just paid on the Pricing page -> start with those details (all still editable)
     const routerLocation = useLocation();
     const [planPrefill] = useState(() => routerLocation.state?.planPrefill || readPlanPrefill());
+    // 30-Day Free Trial chosen on the Pricing page (no payment): active straight after submitting
+    const isFreeTrial = planPrefill?.plan === FREE_TRIAL_PLAN;
     const [formData, setFormData] = useState(() =>
         planPrefill
             ? {
@@ -213,6 +217,7 @@ export const SellerRegistration = () => {
             if (formData.description) fd.append('description', formData.description);
             if (isGuest) fd.append('password', formData.password);
             if (planPrefill?.subscriptionPaymentId) fd.append('subscriptionPaymentId', planPrefill.subscriptionPaymentId);
+            if (isFreeTrial) fd.append('plan', FREE_TRIAL_PLAN);
 
             // Files
             if (formData.profilePhoto) fd.append('profilePhoto', formData.profilePhoto);
@@ -221,6 +226,16 @@ export const SellerRegistration = () => {
             if (formData.gstCertificate) fd.append('gstCertificate', formData.gstCertificate);
 
             const response = await registerSeller(fd).unwrap();
+
+            // Free Trial: the account is a seller / dealer now -> straight to the dashboard
+            if (response?.freeTrial && response?.user) {
+                const signedIn = completeAuth(response.user, response.accessToken || localStorage.getItem('vehiclehub_token'));
+                clearPlanPrefill();
+                toast.success(response?.message || `Your ${FREE_TRIAL_DAYS}-day free trial has started.`);
+                navigate(dashboardPathFor(signedIn?.role || response.user.role), { replace: true });
+                return;
+            }
+
             // New visitor: their account was created with the application — sign them in
             if (isGuest && response?.accessToken && response?.user) {
                 completeAuth(response.user, response.accessToken);
@@ -249,6 +264,7 @@ export const SellerRegistration = () => {
                 requireAuth(() => navigate('/seller-Register'), 'SELL');
                 return;
             }
+            if (error?.data?.code === 'FREE_TRIAL_NOT_ELIGIBLE') clearPlanPrefill();
             toast.error(error?.data?.message || 'Seller registration failed. Please try again.');
         } finally {
             setSubmitting(false);
@@ -269,7 +285,9 @@ export const SellerRegistration = () => {
                             Register as a seller and start listing premium vehicles.
                         </h1>
                         <p className="max-w-2xl text-sm leading-7 text-slate-500 sm:text-base">
-                            Your application is reviewed by our admin team, typically within 24 hours. Once verified, Sellers list one vehicle at a time and Dealers can list as many as they like.
+                            {isFreeTrial
+                                ? `Start your ${FREE_TRIAL_DAYS}-day free trial: your dashboard opens as soon as you register. Sellers list one vehicle at a time and Dealers can list as many as they like.`
+                                : 'Your application is reviewed by our admin team, typically within 24 hours. Once verified, Sellers list one vehicle at a time and Dealers can list as many as they like.'}
                         </p>
                         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
                             {[
@@ -341,7 +359,20 @@ export const SellerRegistration = () => {
                             <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#001f3f] text-white shadow-md"><FileText size={18} /></div>
                         </div>
 
-                        {planPrefill && (
+                        {isFreeTrial && (
+                            <div className="mb-6 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3.5" data-testid="free-trial-banner">
+                                <Sparkles size={20} className="mt-0.5 shrink-0 text-emerald-600" />
+                                <div className="min-w-0 text-sm">
+                                    <p className="font-bold text-slate-900">{FREE_TRIAL_DAYS} Days Free Trial · No payment</p>
+                                    <p className="mt-0.5 text-slate-600">
+                                        Fill in your details below. Your dashboard opens straight away with every feature for {FREE_TRIAL_DAYS} days from today.
+                                    </p>
+                                    <p className="mt-1 text-xs text-slate-500">We'll remind you 5 days before the trial ends. Upgrade anytime from the Pricing page.</p>
+                                </div>
+                            </div>
+                        )}
+
+                        {planPrefill && !isFreeTrial && (
                             <div className="mb-6 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3.5" data-testid="plan-paid-banner">
                                 <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-emerald-600" />
                                 <div className="min-w-0 text-sm">
@@ -362,7 +393,7 @@ export const SellerRegistration = () => {
                         <form className="space-y-8" onSubmit={handleSubmit}>
                             {/* Seller type */}
                             <div>
-                                <SectionHeader icon={User} title="Account Type" subtitle="This decides your account once the admin approves it" />
+                                <SectionHeader icon={User} title="Account Type" subtitle={isFreeTrial ? 'This decides the dashboard you get' : 'This decides your account once the admin approves it'} />
                                 <div className="grid gap-3 sm:grid-cols-2">
                                     {[
                                         { type: 'Individual', title: 'Seller (individual)', text: 'Selling your own vehicle — one listing at a time.' },
@@ -500,9 +531,14 @@ export const SellerRegistration = () => {
                                 disabled={!formData.agreedToTerms || submitting}
                                 className="cursor-pointer flex w-full items-center justify-center gap-2 rounded-3xl bg-[#001f3f] px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-[#001f3f]/20 transition hover:bg-[#002a55] disabled:cursor-not-allowed disabled:opacity-40"
                             >
-                                <Phone size={16} /> {submitting ? 'Submitting...' : 'Submit for Verification'}
+                                {isFreeTrial ? <Sparkles size={16} /> : <Phone size={16} />}
+                                {submitting ? 'Submitting...' : isFreeTrial ? `Start ${FREE_TRIAL_DAYS}-Day Free Trial` : 'Submit for Verification'}
                             </button>
-                            <p className="text-center text-xs text-slate-400">Your registration will be reviewed by our admin team before you can start listing.</p>
+                            <p className="text-center text-xs text-slate-400">
+                                {isFreeTrial
+                                    ? `No payment needed. Your ${FREE_TRIAL_DAYS}-day trial starts when you submit.`
+                                    : 'Your registration will be reviewed by our admin team before you can start listing.'}
+                            </p>
                         </form>
                     </div>
                     )}
