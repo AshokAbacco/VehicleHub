@@ -129,8 +129,8 @@ export const SellerRegistration = () => {
         if (!user) { setApplication(null); return undefined; }
         fetchSellerStatus().then((st) => {
             if (cancelled) return;
-            if (st?.isApproved) {
-                // Already an approved seller — go straight to the seller dashboard
+            if (st?.canSell || st?.isApproved) {
+                // Already selling — go straight to the seller dashboard
                 openSellerArea({ navigate, user, completeAuth });
                 return;
             }
@@ -241,7 +241,14 @@ export const SellerRegistration = () => {
                 completeAuth(response.user, response.accessToken);
             }
 
-            // Under review now — the seller dashboard opens once an admin approves
+            clearPlanPrefill(); // the plan is now attached to this application
+            toast.success('Application sent. You can add up to 5 vehicles now; once we verify your profile there is no limit.');
+            // The seller dashboard opens straight away (the admin checks the application meanwhile)
+            const signedIn = isGuest ? response?.user : user;
+            if (signedIn) {
+                await openSellerArea({ navigate, user: signedIn, completeAuth });
+                return;
+            }
             setApplication({
                 status: 'PENDING',
                 isSellerRegistered: true,
@@ -251,8 +258,6 @@ export const SellerRegistration = () => {
                     submittedAt: new Date().toISOString(),
                 },
             });
-            clearPlanPrefill(); // the plan is now attached to this application
-            toast.success(response?.message || 'Registration submitted. An admin will review it shortly.');
             window.scrollTo({ top: 0, behavior: 'smooth' });
 
         } catch (error) {

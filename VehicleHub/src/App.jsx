@@ -27,6 +27,7 @@ import { ContactPage } from './pages/public/ContactPage.jsx';
 import { ComparePage } from './pages/public/ComparePage.jsx';
 import { WishlistPage } from './pages/public/WishlistPage.jsx';
 import { LoginPage } from './pages/public/LoginPage.jsx';
+import { AppLoginPage } from './pages/public/AppLoginPage.jsx';
 import { RegisterPage } from './pages/public/RegisterPage.jsx';
 import { ForgotPasswordPage } from './pages/public/ForgotPasswordPage.jsx';
 import { ResetPasswordPage } from './pages/public/ResetPasswordPage.jsx';
@@ -150,6 +151,7 @@ const MainLayout = () => {
         <Route path="/compare" element={<ComparePage />} />
         <Route path="/wishlist" element={<WishlistPage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/app-login" element={<AppLoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -162,9 +164,8 @@ const MainLayout = () => {
 
 const BuyerDashboardShell = () => <BuyerLayout />;
 
-// Shared by the Seller (/seller/*, individual — one vehicle) and Dealer (/dealer/*, shop — many
-// vehicles) roles. Same pages; the server scopes every record to the signed-in account and
-// enforces the Seller's one-listing limit.
+// Shared by the Seller (/seller/*, individual) and Dealer (/dealer/*, shop) roles. Same pages;
+// the server scopes every record to the signed-in account and enforces the vehicle limit.
 const SellerDashboardShell = ({ base = '/seller' }) => (
   <SellerDashboardLayout>
     <Routes>

@@ -21,7 +21,7 @@ import { toVehicleDTO, toPublicVehicle, categoryEmoji } from "../utils/vehicleDt
 import { AWAITING_REVIEW_WHERE, LIVE_STATUSES, notifyAdmins } from "../utils/listingStatus.js";
 import { verificationBlocker } from "../utils/appSeller.js";
 import { pushToUser } from "../services/pushService.js";
-import { listingAllowance, SELLER_LIMIT_MESSAGE } from "../utils/sellerAccount.js";
+import { listingAllowance, listingLimitError } from "../utils/sellerAccount.js";
 
 const isAdminUser = (user) => user?.role === "ADMIN";
 // Every stored file a vehicle points to (photos + documents)
@@ -251,10 +251,10 @@ export const createVehicle = async (req, res, next) => {
     const data = vehicleDataFromForm(b);
     if (data.price === undefined) return sendError(res, "Price must be a valid number", 400);
 
-    // Seller (individual) = one open listing at a time; Dealer = no limit. Checked before any upload.
+    // Unsold-vehicle limit (utils/sellerAccount.js). Checked before any upload.
     if (!isAdminUser(req.user)) {
-      const allowance = await listingAllowance(req.user);
-      if (!allowance.canAdd) return res.status(409).json({ success: false, code: "SELLER_LISTING_LIMIT", message: SELLER_LIMIT_MESSAGE });
+      const allowance = await listingAllowance(req.user, { fromApp: req.fromApp });
+      if (!allowance.canAdd) return listingLimitError(res, allowance);
       data.sellerType = accountSellerType(req.user.role);
     }
 
@@ -789,10 +789,10 @@ export const pendingVehicle = async (req, res, next) => {
     const existing = await loadOwnedVehicle(req, res);
     if (!existing) return;
     if (existing.status === "SOLD") return sendError(res, "Sold vehicles can't be resubmitted", 409);
-    // Re-opening an archived listing counts against an individual seller's one-listing limit
+    // Re-opening an archived listing counts against the unsold-vehicle limit
     if (existing.status === "ARCHIVED" && !isAdminUser(req.user)) {
-      const allowance = await listingAllowance(req.user);
-      if (!allowance.canAdd) return res.status(409).json({ success: false, code: "SELLER_LISTING_LIMIT", message: SELLER_LIMIT_MESSAGE });
+      const allowance = await listingAllowance(req.user, { fromApp: req.fromApp });
+      if (!allowance.canAdd) return listingLimitError(res, allowance);
     }
     // A rejected listing waits for the admin; anything else is (or goes) live while it waits for verification
     const rejected = ["REJECTED", "PENDING"].includes(existing.status);

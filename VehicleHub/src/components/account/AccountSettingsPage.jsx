@@ -89,7 +89,7 @@ export const AccountSettingsPage = ({ businessProfilePath }) => {
         setErrors(e);
         if (Object.keys(e).length) return;
         const emailChanged = form.email.trim().toLowerCase() !== (account?.email || '').toLowerCase();
-        if (emailChanged && !window.confirm(`Change your email to ${form.email.trim()}? Sign-in codes and account emails will go to the new address.`)) return;
+        if (emailChanged && account?.email && !window.confirm(`Change your email to ${form.email.trim()}? Sign-in codes and account emails will go to the new address.`)) return;
         try {
             const res = await save({
                 ...form,
@@ -215,13 +215,21 @@ export const AccountSettingsPage = ({ businessProfilePath }) => {
                             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#e6f2ff] text-[#001f3f]"><ShieldCheck size={16} /></span>
                             <h2 className="text-base font-bold text-slate-900">Password & security</h2>
                         </div>
-                        <p className="mt-3 text-sm text-slate-600">
-                            To change your password we'll email a 6-digit code to <strong className="text-slate-800">{maskEmail(account.email)}</strong>, then you choose a new password.
-                        </p>
+                        {account.email ? (
+                            <p className="mt-3 text-sm text-slate-600">
+                                To change your password we'll email a 6-digit code to <strong className="text-slate-800">{maskEmail(account.email)}</strong>, then you choose a new password.
+                            </p>
+                        ) : (
+                            // Motor Konnect app accounts start without an email or password
+                            <p className="mt-3 text-sm text-slate-600">
+                                Add your email with <strong className="text-slate-800">Edit profile</strong> first. Then you can set a password and sign in here without the app.
+                            </p>
+                        )}
                         <button
                             type="button"
+                            disabled={!account.email}
                             onClick={() => navigate('/forgot-password', { state: { identifier: account.email } })}
-                            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#001f3f] px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-[#002a55]"
+                            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#001f3f] px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-[#002a55] disabled:cursor-not-allowed disabled:opacity-50"
                         >
                             <KeyRound size={15} /> Change password
                         </button>

@@ -15,6 +15,8 @@ import { validate } from "../middleware/validationMiddleware.js";
 import { registerSchema, loginSchema } from "../validations/authValidation.js";
 import { prisma } from "../config/db.js";
 import * as passwordReset from "../services/passwordReset.js";
+import { consumeWebLoginToken } from "../utils/appWebLogin.js";
+import { generateAccessToken } from "../utils/generateToken.js";
 
 export const register = [
   validate(registerSchema),

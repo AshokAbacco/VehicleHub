@@ -266,7 +266,7 @@ const DocumentSlot = ({ label, doc, onSelect, onRemove }) => {
 
 export const AddVehicleForm = () => {
     const area = useSellerArea();
-    // Seller (individual): one open listing at a time. Dealer: no limit. The server enforces this too.
+    // Up to 5 unsold vehicles until the profile is verified, then no limit. The server enforces this too.
     const { data: sellerStatus, isLoading: statusLoading } = useGetMySellerStatusQuery();
     const { data: profileData } = useGetMyProfileQuery();
     const shopName = profileData?.data?.businessName || '';
@@ -386,23 +386,23 @@ export const AddVehicleForm = () => {
         }
     }
 
-    // Individual seller who already has an open listing
-    if (!area.isDealer && !statusLoading && allowance && !allowance.canAdd) {
+    // Unverified: up to 5 unsold vehicles (the server checks this too)
+    if (!statusLoading && allowance && !allowance.canAdd) {
         return (
             <div className="flex flex-col items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-10 text-center">
                 <div className="flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-amber-600">
                     <Car size={26} />
                 </div>
-                <h3 className="text-lg font-bold text-slate-900">You already have a vehicle listed</h3>
+                <h3 className="text-lg font-bold text-slate-900">You have {allowance.limit} unsold vehicles listed</h3>
                 <p className="max-w-md text-sm text-slate-600">
-                    Seller accounts list one vehicle at a time. Edit your current listing, or mark it as sold, before adding another.
-                    Selling several vehicles? Contact VehicleHub to switch to a Dealer account.
+                    Until your profile is verified you can have up to {allowance.limit} unsold vehicles. Mark one as sold or delete one
+                    to add another. Once our team verifies your profile there is no limit.
                 </p>
                 <button
                     onClick={() => navigate(area.to('active-listings'))}
                     className="mt-2 rounded-xl bg-[#001f3f] px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-[#001f3f]/20 transition hover:bg-[#002a55]"
                 >
-                    Go to my vehicle
+                    Go to my vehicles
                 </button>
             </div>
         );
