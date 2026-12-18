@@ -508,7 +508,7 @@ export const getSellers = async (req, res, next) => {
     });
     const planPayments = await loadPlanPayments(users);
     const sellers = users.map((u) => toAdminSeller(u, planPayments.get(u.id))).sort((a, b) => new Date(b.submittedAt || 0) - new Date(a.submittedAt || 0));
-    const counts = await prisma.sellerProfile.groupBy({ by: ["verificationStatus"], where: typeFilter, _count: { _all: true } });
+    const counts = await prisma.sellerProfile.groupBy({ by: ["verificationStatus"], where: { ...typeFilter, user: { appSeller: null } }, _count: { _all: true } });
     const countOf = (s) => counts.find((c) => c.verificationStatus === s)?._count._all || 0;
     return res.json({
       success: true,
