@@ -1,11 +1,11 @@
 // VehicleHub/VehicleHub/src/components/layout/Navbar.jsx
 import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate, } from "react-router-dom";
 import {
     Search, Heart, User, Plus, MapPin, ChevronDown, Menu, X,
     Bell, FileText, ClipboardList, ShoppingCart,
-    HelpCircle, Settings, LogOut, Pencil, LayoutDashboard,
+    HelpCircle, Settings, LogOut, Pencil, LayoutDashboard,Star
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useAuthGate } from "../../context/AuthGateContext.jsx";
@@ -303,15 +303,15 @@ export const Navbar = () => {
                     )}
 
                     <button
-                        onClick={handleSellClick}
+                        onClick={() => navigate('/pricing')}
                         className="cursor-pointer group relative inline-flex items-center rounded-full p-[2px] transition-all duration-200 hover:scale-105 active:scale-95"
                     >
                         <span className="absolute inset-0 rounded-full bg-gradient-to-r from-[#001f3f] via-[#001f3f] to-[#002a55]" />
                         <span className="relative flex items-center gap-2 rounded-full bg-[#001f3f] px-4 py-2 text-white transition-all duration-300 group-hover:bg-[#002a55]">
                             <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-[#001f3f] transition-all duration-300 group-hover:rotate-90">
-                                <Plus size={10} className="transition-all duration-300" />
+                                <Star size={15} className="transition-all duration-300" />
                             </span>
-                            <span className="text-sm font-black tracking-widest uppercase text-white">SELL</span>
+                            <span className="text-md font-black tracking-widest text-white">Start Free trail</span>
                         </span>
                     </button>
                 </div>
