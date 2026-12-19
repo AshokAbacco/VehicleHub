@@ -496,6 +496,7 @@ export const getSellers = async (req, res, next) => {
     const users = await prisma.user.findMany({
       where: {
         sellerProfile: SELLER_STATUSES.includes(status) ? { verificationStatus: status, ...typeFilter } : (type ? typeFilter : { isNot: null }),
+        appSeller: null, // app sellers are checked under Seller ID Checks
         ...(search ? { OR: [
           { fullName: { contains: search, mode: "insensitive" } },
           { email: { contains: search, mode: "insensitive" } },
@@ -507,7 +508,7 @@ export const getSellers = async (req, res, next) => {
     });
     const planPayments = await loadPlanPayments(users);
     const sellers = users.map((u) => toAdminSeller(u, planPayments.get(u.id))).sort((a, b) => new Date(b.submittedAt || 0) - new Date(a.submittedAt || 0));
-    const counts = await prisma.sellerProfile.groupBy({ by: ["verificationStatus"], where: typeFilter, _count: { _all: true } });
+    const counts = await prisma.sellerProfile.groupBy({ by: ["verificationStatus"], where: { ...typeFilter, user: { appSeller: null } }, _count: { _all: true } });
     const countOf = (s) => counts.find((c) => c.verificationStatus === s)?._count._all || 0;
     return res.json({
       success: true,
@@ -526,7 +527,7 @@ export const getPendingSellers = (req, res, next) => {
 
 export const getPendingSellerCount = async (req, res, next) => {
   try {
-    const count = await prisma.sellerProfile.count({ where: { verificationStatus: "PENDING" } });
+    const count = await prisma.sellerProfile.count({ where: { verificationStatus: "PENDING", user: { appSeller: null } } });
     return res.json({ success: true, count });
   } catch (error) {
     next(error);

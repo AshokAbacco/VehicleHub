@@ -19,6 +19,8 @@ import { deleteStoredFiles } from "../utils/storeUpload.js";
 import { imageType, openPrivateImage, privateFilesReady, storePrivateImage, stripPhotoLocation } from "../utils/privateFiles.js";
 import { pushToUser } from "../services/pushService.js";
 import { toCard } from "./partnerController.js";
+import { createWebLoginLink } from "../utils/appWebLogin.js";
+import { normalizePhone } from "../utils/phone.js";
 
 const ok = (res, data, message = "OK", status = 200) => res.status(status).json({ success: true, message, data });
 const fail = (res, message, status = 400, code) => res.status(status).json({ success: false, message, ...(code && { code }) });
@@ -43,7 +45,7 @@ export const requireSeller = (req, res, next) =>
 
 export const getSeller = async (req, res, next) => {
   try {
-    return ok(res, { seller: forSeller(req.seller), allowance: await listingAllowance(req.user), idCheckReady: privateFilesReady() });
+    return ok(res, { seller: forSeller(req.seller), allowance: await listingAllowance(req.user, { fromApp: true }), idCheckReady: privateFilesReady() });
   } catch (error) {
     next(error);
   }
@@ -298,6 +300,13 @@ const decide = async (req, res, next, approved) => {
       },
     });
     if (!count) return fail(res, "This ID has already been checked or was not sent yet", 409);
+    // Same check counts on the website (seller profile made when they first opened it from the app)
+    await prisma.sellerProfile.updateMany({
+      where: { userId: s.userId },
+      data: approved
+        ? { verificationStatus: "APPROVED", isApproved: true, rejectReason: null, reviewedAt: new Date(), reviewedBy: req.user.id }
+        : { verificationStatus: "PENDING", isApproved: false },
+    });
     if (!approved) {
       await prisma.vehicle.updateMany({
         where: { sellerId: s.userId, status: { in: LIVE_STATUSES }, isVerified: true },
@@ -318,3 +327,41 @@ const decide = async (req, res, next, approved) => {
 };
 export const adminApproveSeller = (req, res, next) => decide(req, res, next, true);
 export const adminRejectSeller = (req, res, next) => decide(req, res, next, false);
+
+// POST /api/partner/seller/web-login -> { url }  ("Open VehicleHub" in the app)
+// Prepares the same account for the website's seller area, then gives a one-time sign-in link.
+export const webLoginLink = async (req, res, next) => {
+  try {
+    const s = req.seller;
+    const user = await prisma.user.findUnique({
+      where: { id: req.user.id },
+      select: { id: true, role: true, phone: true, sellerProfile: { select: { id: true } } },
+    });
+    if (!["BUYER", "SELLER", "DEALER"].includes(user.role)) return fail(res, "This account can't sell on VehicleHub", 403);
+    const verified = s.idStatus === "APPROVED";
+    const phone = normalizePhone(s.phone);
+    const phoneFree = phone && !user.phone && !(await prisma.user.findFirst({ where: { phone, NOT: { id: user.id } }, select: { id: true } }));
+    await prisma.$transaction([
+      // The website's seller pages need the seller role and a seller profile. The app's ID check
+      // decides "verified" (kept in step in decide() above), so the admin's website applications
+      // list leaves these out.
+      ...(user.role === "BUYER" || phoneFree
+        ? [prisma.user.update({ where: { id: user.id }, data: { ...(user.role === "BUYER" && { role: "SELLER" }), ...(phoneFree && { phone }) } })]
+        : []),
+      ...(!user.sellerProfile
+        ? [prisma.sellerProfile.create({
+            data: {
+              userId: user.id, sellerType: "INDIVIDUAL", ownerName: s.fullName, city: s.city, state: s.state,
+              whatsappNumber: s.whatsapp, whatsappSameAsPhone: Boolean(s.whatsapp && s.whatsapp === s.phone),
+              verificationStatus: verified ? "APPROVED" : "PENDING", isApproved: verified,
+              ...(verified && { reviewedAt: s.idReviewedAt, reviewedBy: s.idReviewedBy }),
+            },
+          })]
+        : []),
+    ]);
+    return ok(res, { url: createWebLoginLink(user.id) });
+  } catch (error) {
+    next(error);
+  }
+};
+

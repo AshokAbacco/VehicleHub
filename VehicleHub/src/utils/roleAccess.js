@@ -1,6 +1,6 @@
 // VehicleHub/VehicleHub/src/utils/roleAccess.js
-// The app has five login roles: Admin, Seller (individual — one vehicle), Dealer (shop — many
-// vehicles), Buyer, Field Inspector. Server role values: ADMIN, SELLER, DEALER, BUYER, INSPECTOR
+// The app has five login roles: Admin, Seller (individual), Dealer (shop), Buyer,
+// Field Inspector. Server role values: ADMIN, SELLER, DEALER, BUYER, INSPECTOR
 // (stored lowercase in the session).
 
 export const normalizeRole = (role) => {

@@ -1,5 +1,6 @@
 // VehicleHub/VehicleHub_Server/src/services/pushService.js
-// Phone notifications for buyers using the Motor Konnect app, sent through Expo.
+// Phone notifications for Motor Konnect app users, sent through Expo (bookings, parts orders, chats,
+// buy requests). The app's phones are saved per customer in PushDevice.
 // Best effort: the in-app notification / chat is already saved, so a failed push is only logged.
 import axios from "axios";
 import { prisma } from "../config/db.js";
@@ -14,7 +15,8 @@ export const pushToUser = async (userId, { title, body, data }) => {
     if (!devices.length) return;
     const res = await axios.post(
       EXPO_PUSH_URL,
-      devices.map((d) => ({ to: d.token, title, body, data, sound: "default" })),
+      // "alerts" channel + alert.wav = the Motor Konnect tune (set up in the app)
+      devices.map((d) => ({ to: d.token, title, body, data, sound: "alert.wav", channelId: "alerts", priority: "high" })),
       { timeout: 10000 },
     );
     // Forget phones that uninstalled the app

@@ -15,6 +15,8 @@ import { validate } from "../middleware/validationMiddleware.js";
 import { registerSchema, loginSchema } from "../validations/authValidation.js";
 import { prisma } from "../config/db.js";
 import * as passwordReset from "../services/passwordReset.js";
+import { consumeWebLoginToken } from "../utils/appWebLogin.js";
+import { generateAccessToken } from "../utils/generateToken.js";
 
 export const register = [
   validate(registerSchema),
@@ -104,4 +106,24 @@ export const getCurrentUser = (req, res) => {
   // Never send the password hash to the browser; includes the plan state (Free Trial / paid)
   const user = publicUser(req.user);
   sendSuccess(res, "Current user fetched", { user, subscription: user.subscription });
+};
+
+// POST /api/auth/app-login { token } -> { user, accessToken }
+// The one-time link from the Motor Konnect app (utils/appWebLogin.js).
+export const appLogin = async (req, res, next) => {
+  try {
+    const userId = consumeWebLoginToken(req.body?.token);
+    if (!userId) return sendError(res, "This link has expired. Open VehicleHub from the app again.", 401);
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) return sendError(res, "Account not found", 404);
+    if (user.isBlocked || !user.isActive) return sendError(res, "Your account has been blocked. Please contact VehicleHub.", 403);
+    const out = publicUser(user); // includes the plan state, like /auth/me
+    const email = /\.invalid$/.test(out.email || "") ? null : out.email; // app accounts have no email yet
+    sendSuccess(res, "Signed in", {
+      user: { ...out, email, name: out.fullName || "Seller", hasPassword: Boolean(user.password) },
+      accessToken: generateAccessToken(user),
+    });
+  } catch (error) {
+    next(error);
+  }
 };

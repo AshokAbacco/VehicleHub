@@ -5,7 +5,7 @@ import { prisma } from "../config/db.js";
 import { paginate } from "../utils/pagination.js";
 import { toPublicVehicle } from "../utils/vehicleDto.js";
 import { LIVE_STATUSES, LIVE_WHERE, isLive } from "../utils/listingStatus.js";
-import { isExpoToken } from "../services/pushService.js";
+import { isExpoToken, pushToUser } from "../services/pushService.js";
 
 const ok = (res, data, message = "OK", status = 200) => res.status(status).json({ success: true, message, data });
 const fail = (res, message, status = 400) => res.status(status).json({ success: false, message });
@@ -179,3 +179,29 @@ export const removeDevice = async (req, res, next) => {
     next(error);
   }
 };
+
+// POST /api/partner/notify  { customerId, title, body, data }  — Motor Konnect server only (partner key)
+// Sends a phone notification to the phones this app customer is logged in on. Answers 202 at once:
+// the push itself is best effort and never makes the caller wait or fail.
+const NOTIFY_SCREENS = ["bookings", "parts-order", "requests", "my-vehicles", "buyer-requests", "chat"];
+export const notifyCustomer = async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const customerId = String(b.customerId || "").trim();
+    if (!/^[A-Za-z0-9-]{8,64}$/.test(customerId)) return fail(res, "Invalid customer id");
+    const title = String(b.title || "").trim().slice(0, 80);
+    const body = String(b.body || "").trim().slice(0, 240);
+    if (!title || !body) return fail(res, "Title and message are required");
+    const data = {};
+    if (NOTIFY_SCREENS.includes(b.data?.screen)) data.screen = b.data.screen;
+    for (const key of ["orderId", "bookingId", "conversationId"]) {
+      if (b.data?.[key] !== undefined) data[key] = String(b.data[key]).slice(0, 64);
+    }
+    const user = await prisma.user.findUnique({ where: { username: `mk:${customerId}` }, select: { id: true } });
+    if (user) pushToUser(user.id, { title, body, data });
+    return res.status(202).json({ success: true, message: user ? "Sending" : "No phone registered" });
+  } catch (error) {
+    next(error);
+  }
+};
+

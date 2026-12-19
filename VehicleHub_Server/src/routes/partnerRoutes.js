@@ -16,6 +16,11 @@ import { uploadFields } from "../middleware/uploadMiddleware.js";
 import { mountChat, chatWriteLimiter } from "./conversationRoutes.js";
 
 const router = Router();
+
+// Phone notification from the Motor Konnect server (booking or parts order update).
+// Before loadCustomer on purpose: it never creates an account for someone who has none.
+router.post("/notify", requirePartnerKey, partner.notifyCustomer);
+
 router.use(requirePartnerKey, loadCustomer);
 
 // Browse (no login needed)
@@ -41,11 +46,16 @@ router.use("/conversations", mountChat(Router()));
 const listingUpload = uploadFields([{ name: "images", maxCount: seller.MAX_PHOTOS }, { name: "rcFront", maxCount: 1 }]);
 const idUpload = uploadFields([{ name: "pan", maxCount: 1 }, { name: "aadhaar", maxCount: 1 }]);
 const sell = Router();
+sell.use((req, res, next) => {
+  req.fromApp = true; // the app's vehicle limit (utils/sellerAccount.js)
+  next();
+});
 sell.use(seller.loadSeller);
 sell.get("/", seller.getSeller);
 sell.put("/", chatWriteLimiter, seller.saveSeller);
 sell.use(seller.requireSeller);
 sell.post("/id", chatWriteLimiter, idUpload, seller.submitId);
+sell.post("/web-login", chatWriteLimiter, seller.webLoginLink); // "Open VehicleHub" (utils/appWebLogin.js)
 sell.get("/vehicles", seller.listMyVehicles);
 sell.post("/vehicles", chatWriteLimiter, listingUpload, seller.prepareListing, vehicles.createVehicle);
 sell.get("/vehicles/:id", seller.getMyVehicle);

@@ -1,10 +1,11 @@
 // VehicleHub/VehicleHub/src/utils/sellerStatus.js
 // Seller application status, shared by the "SELL" buttons, the auth popup and the seller area.
 //
-// A user applies on /seller-Register and stays a BUYER while the admin reviews it.
-// Only after the admin approves does the account become a SELLER (individual application)
-// or DEALER (dealer application) and that dashboard open. GET /api/sellers/me/status returns:
-//   { role, isSellerRegistered, status: null|PENDING|APPROVED|REJECTED|SUSPENDED, isApproved, rejectReason }
+// A user applies on /seller-Register and becomes a SELLER (individual) or DEALER (shop) at once:
+// the dashboard opens and they can list up to 5 unsold vehicles while the admin checks the
+// application; once approved there is no limit. GET /api/sellers/me/status returns:
+//   { role, isSellerRegistered, status: null|PENDING|APPROVED|REJECTED|SUSPENDED, isApproved,
+//     canSell, listingAllowance, rejectReason }
 
 const apiBase = () => {
     const raw = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000').replace(/\/$/, '');
@@ -28,7 +29,7 @@ export const fetchSellerStatus = async () => {
 
 /**
  * Sends the user to the right place for selling:
- *   approved seller -> /seller/dashboard, approved dealer -> /dealer/dashboard
+ *   seller -> /seller/dashboard, dealer -> /dealer/dashboard (applied, approved, or app seller)
  *   (session role updated if the admin's decision changed it)
  *   anyone else     -> /seller-Register (shows the form, or "under review" / "rejected")
  */
@@ -40,7 +41,7 @@ export const openSellerArea = async ({ navigate, user, completeAuth }) => {
         // Admin approved / rejected since this session started — keep the session in sync
         completeAuth({ ...user, role: serverRole, userRole: serverRole }, localStorage.getItem('vehiclehub_token'));
     }
-    if (status?.isApproved) {
+    if (status?.canSell || status?.isApproved) {
         navigate(serverRole === 'dealer' ? '/dealer/dashboard' : '/seller/dashboard');
         return status;
     }

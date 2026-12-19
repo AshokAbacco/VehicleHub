@@ -129,8 +129,8 @@ export const SellerRegistration = () => {
         if (!user) { setApplication(null); return undefined; }
         fetchSellerStatus().then((st) => {
             if (cancelled) return;
-            if (st?.isApproved) {
-                // Already an approved seller — go straight to the seller dashboard
+            if (st?.canSell || st?.isApproved) {
+                // Already selling — go straight to the seller dashboard
                 openSellerArea({ navigate, user, completeAuth });
                 return;
             }
@@ -241,7 +241,14 @@ export const SellerRegistration = () => {
                 completeAuth(response.user, response.accessToken);
             }
 
-            // Under review now — the seller dashboard opens once an admin approves
+            clearPlanPrefill(); // the plan is now attached to this application
+            toast.success('Application sent. You can add up to 5 vehicles now; once we verify your profile there is no limit.');
+            // The seller dashboard opens straight away (the admin checks the application meanwhile)
+            const signedIn = isGuest ? response?.user : user;
+            if (signedIn) {
+                await openSellerArea({ navigate, user: signedIn, completeAuth });
+                return;
+            }
             setApplication({
                 status: 'PENDING',
                 isSellerRegistered: true,
@@ -251,8 +258,6 @@ export const SellerRegistration = () => {
                     submittedAt: new Date().toISOString(),
                 },
             });
-            clearPlanPrefill(); // the plan is now attached to this application
-            toast.success(response?.message || 'Registration submitted. An admin will review it shortly.');
             window.scrollTo({ top: 0, behavior: 'smooth' });
 
         } catch (error) {
@@ -286,8 +291,8 @@ export const SellerRegistration = () => {
                         </h1>
                         <p className="max-w-2xl text-sm leading-7 text-slate-500 sm:text-base">
                             {isFreeTrial
-                                ? `Start your ${FREE_TRIAL_DAYS}-day free trial: your dashboard opens as soon as you register. Sellers list one vehicle at a time and Dealers can list as many as they like.`
-                                : 'Your application is reviewed by our admin team, typically within 24 hours. Once verified, Sellers list one vehicle at a time and Dealers can list as many as they like.'}
+                                ? `Start your ${FREE_TRIAL_DAYS}-day free trial: your dashboard opens as soon as you register and you can list as many vehicles as you like.`
+                                : 'Start listing right away: up to 5 unsold vehicles while our team verifies your profile (usually within 24 hours), and as many as you like once verified.'}
                         </p>
                         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
                             {[
@@ -396,7 +401,7 @@ export const SellerRegistration = () => {
                                 <SectionHeader icon={User} title="Account Type" subtitle={isFreeTrial ? 'This decides the dashboard you get' : 'This decides your account once the admin approves it'} />
                                 <div className="grid gap-3 sm:grid-cols-2">
                                     {[
-                                        { type: 'Individual', title: 'Seller (individual)', text: 'Selling your own vehicle — one listing at a time.' },
+                                        { type: 'Individual', title: 'Seller (individual)', text: 'Selling your own vehicles.' },
                                         { type: 'Dealer', title: 'Dealer (shop / business)', text: 'Running a shop — list and manage many vehicles.' },
                                     ].map(({ type, title, text }) => (
                                         <label key={type} className={`flex cursor-pointer items-start gap-3 rounded-2xl border-2 px-4 py-3 transition ${formData.sellerType === type ? 'border-[#001f3f] bg-[#e6f2ff]' : 'border-slate-200 bg-slate-50 hover:border-[#001f3f]/30'}`}>

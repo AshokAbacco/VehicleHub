@@ -1,10 +1,8 @@
 // VehicleHub/VehicleHub/src/components/admin/SellersPage.jsx
 // Approved sellers + seller registrations waiting for review (real data).
-// Approve -> the applicant's account becomes SELLER (individual application, one vehicle) or
-//            DEALER (dealer application, shop with many vehicles) and that dashboard opens.
-// Reject  -> they stay a buyer, see the reason, and can correct and re-apply.
-// Plan    -> every card shows the plan: Trial User (start / expiry, days left), Paid Plan
-//            (plan, start / expiry) or No Plan; filter by plan; full details in the popup.
+// Applying makes the account SELLER (individual) or DEALER (shop) at once, with up to 5 unsold
+// vehicles. Approve -> verified, no limit. Reject -> back to buyer, sees the reason, can re-apply.
+// People selling from the Motor Konnect app are not listed here: see Seller ID Checks.
 import { useState, useMemo } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { toast } from 'react-hot-toast';
@@ -96,7 +94,7 @@ export const SellersPage = () => {
             <div className="animate-fadeInUp flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <h1 className="flex items-center gap-2 text-2xl font-extrabold text-slate-900"><UserCircle2 size={22} className="text-[#001f3f]" /> Sellers</h1>
-                    <p className="text-sm text-slate-500">Sellers (individuals, one vehicle) and Dealers (shops, many vehicles), plus new registrations to review.</p>
+                    <p className="text-sm text-slate-500">Sellers (individuals) and Dealers (shops), plus new registrations to verify. Unverified accounts can list up to 5 unsold vehicles.</p>
                 </div>
                 {counts.PENDING > 0 && (
                     <button onClick={() => setTab('PENDING')} className="flex w-fit items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3.5 py-1.5 text-xs font-bold text-amber-700">
