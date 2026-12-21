@@ -2,11 +2,12 @@
 import { useRef, useState } from 'react';
 import {
     Check, ChevronLeft, ChevronRight, Upload, X, Car, DollarSign,
-    Settings2, FileText, Sparkles, User, MapPin, Image as ImageIcon, AlignLeft, Images, ShieldCheck,
+    Settings2, FileText, Sparkles, User, MapPin, Image as ImageIcon, AlignLeft, Images, ShieldCheck, Pencil, Trash2,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
-import { useCreateAdminVehicleMutation } from '../../services/adminApiSlice.js';
+import { useCreateAdminVehicleMutation, useGetAdminVehicleByIdQuery, useUpdateAdminVehicleMutation } from '../../services/adminApiSlice.js';
+import { AdminLoading, AdminError } from './AdminState.jsx';
 
 const categories = ['Car', 'Bike', 'Scooter', 'Truck', 'Bus', 'Auto', 'Tractor', 'Commercial Vehicle'];
 const fuelTypes = ['Petrol', 'Diesel', 'CNG', 'Electric', 'Hybrid'];
@@ -45,6 +46,62 @@ const initialForm = {
     country: 'India', state: '', city: '', area: '', pincode: '',
     images: [], documents: {}, description: '',
     publishImmediately: true, // admin-only toggle since admin IS the approver
+};
+
+// ---------- Edit mode: API vehicle (GET /vehicles/:id) -> form values ----------
+const str = (v) => (v === null || v === undefined ? '' : String(v));
+const pickOption = (list, v) => list.find((o) => o.toLowerCase() === String(v ?? '').trim().toLowerCase()) || '';
+const yesNo = (v, fallback) => {
+    const t = String(v ?? '').trim().toLowerCase();
+    if (v === true || ['yes', 'true', '1'].includes(t)) return 'Yes';
+    if (v === false || ['no', 'false', '0'].includes(t)) return 'No';
+    return fallback;
+};
+// Stored as a number (1, 2, 3...) -> "1st Owner"...
+const ownershipLabel = (v) => {
+    const byName = pickOption(ownerships, v);
+    if (byName) return byName;
+    const n = parseInt(v, 10);
+    if (!n) return '';
+    return n >= 4 ? '4+ Owner' : ownerships[n - 1];
+};
+// Existing files carry their URL; newly picked files carry a File. Both have a preview.
+const existingFile = (url) => (url ? { url, preview: url } : null);
+
+const vehicleToForm = (v) => {
+    const documents = {};
+    if (v.rcFront) documents.rcFront = existingFile(v.rcFront);
+    if (v.insuranceDocument) documents.insuranceDocument = existingFile(v.insuranceDocument);
+    return {
+        ...initialForm,
+        title: str(v.title),
+        category: pickOption(categories, v.category) || str(v.category),
+        brand: str(v.brand), model: str(v.model), variant: str(v.variant),
+        registrationNumber: str(v.registrationNumber), vin: str(v.vin ?? v.vinNumber),
+        price: str(v.price), negotiable: yesNo(v.negotiable, 'No'),
+        manufacturingYear: str(v.manufacturingYear ?? v.year), registrationYear: str(v.registrationYear),
+        fuelType: pickOption(fuelTypes, v.fuelType), transmission: pickOption(transmissions, v.transmission),
+        kmDriven: str(v.kmDriven), ownership: ownershipLabel(v.ownership), color: str(v.color),
+        seatingCapacity: str(v.seatingCapacity), engineCapacity: str(v.engineCapacity),
+        mileage: '', // km/l isn't stored (the server's "mileage" column is KM driven)
+        rcAvailable: yesNo(v.rcAvailable, 'Yes'), insuranceAvailable: yesNo(v.insuranceAvailable, 'Yes'),
+        insuranceExpiry: v.insuranceExpiry ? String(v.insuranceExpiry).slice(0, 10) : '',
+        pollutionCertificate: yesNo(v.pollutionCertificate, 'Yes'),
+        serviceBook: v.serviceBook ? 'Yes' : 'No', // may be a document link
+        numberOfKeys: str(v.numberOfKeys ?? 2), loanPending: yesNo(v.loanPending, 'No'), nocAvailable: yesNo(v.nocAvailable, 'Yes'),
+        vehicleCondition: pickOption(conditions, v.vehicleCondition ?? v.condition),
+        accidentHistory: yesNo(v.accidentHistory, 'No'), floodDamage: yesNo(v.floodDamage, 'No'),
+        engineCondition: pickOption(conditions, v.engineCondition) || 'Good',
+        tyreCondition: pickOption(conditions, v.tyreCondition) || 'Good',
+        batteryCondition: pickOption(conditions, v.batteryCondition) || 'Good',
+        features: Array.isArray(v.features) ? v.features.filter((f) => typeof f === 'string' && f) : [],
+        sellerName: str(v.sellerName), mobileNumber: str(v.mobileNumber), email: str(v.email),
+        sellerType: pickOption(['Individual', 'Dealer'], v.sellerType) || 'Individual', dealerName: '',
+        country: str(v.country) || 'India', state: str(v.state), city: str(v.city), area: str(v.area ?? v.location), pincode: str(v.pincode),
+        images: (Array.isArray(v.images) ? v.images : []).filter(Boolean).map(existingFile),
+        documents,
+        description: str(v.description),
+    };
 };
 
 const Field = ({ label, required, children, hint }) => (
@@ -90,7 +147,7 @@ const SectionHeading = ({ icon: Icon, title, subtitle }) => (
     </div>
 );
 
-const MultiImageUpload = ({ images, onAdd, onRemove, max = 15 }) => {
+const MultiImageUpload = ({ images, onAdd, onRemove, onClear, max = 15 }) => {
     const inputRef = useRef(null);
     const handleFiles = (fileList) => {
         const files = Array.from(fileList).slice(0, Math.max(0, max - images.length));
@@ -102,22 +159,28 @@ const MultiImageUpload = ({ images, onAdd, onRemove, max = 15 }) => {
             <button type="button" onClick={() => inputRef.current?.click()} disabled={images.length >= max}
                 className="flex w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 px-4 py-8 text-slate-400 transition hover:border-[#001f3f]/40 hover:bg-[#e6f2ff]/40 hover:text-[#001f3f] disabled:cursor-not-allowed disabled:opacity-50">
                 <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#e6f2ff] text-[#001f3f]"><Images size={20} /></div>
-                <p className="text-sm font-semibold">Click to attach photos</p>
+                <p className="text-sm font-semibold">{images.length ? 'Click to add more photos' : 'Click to attach photos'}</p>
                 <p className="text-xs text-slate-400">Select multiple images at once · JPG/PNG · up to {max}</p>
             </button>
             <input ref={inputRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { handleFiles(e.target.files); e.target.value = ''; }} />
             {images.length > 0 && (
                 <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
                     {images.map((img, idx) => (
-                        <div key={idx} className="group relative overflow-hidden rounded-xl border-2 border-slate-200">
+                        <div key={img.url || img.preview} className="group relative overflow-hidden rounded-xl border-2 border-slate-200">
                             <img src={img.preview} alt={`Vehicle photo ${idx + 1}`} className="h-24 w-full object-cover" />
                             <button type="button" onClick={() => onRemove(idx)} className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-red-500 text-white shadow-md hover:bg-red-600"><X size={12} /></button>
                             {idx === 0 && <span className="absolute bottom-1 left-1 rounded-full bg-[#001f3f] px-2 py-0.5 text-[10px] font-bold text-white">Cover</span>}
+                            {img.file && <span className="absolute bottom-1 right-1 rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-bold text-white">New</span>}
                         </div>
                     ))}
                 </div>
             )}
-            <p className="mt-2 text-xs text-slate-400">{images.length} / {max} photos added</p>
+            <div className="mt-2 flex items-center justify-between gap-3">
+                <p className="text-xs text-slate-400">{images.length} / {max} photos added</p>
+                {onClear && images.length > 0 && (
+                    <button type="button" onClick={onClear} className="flex items-center gap-1 text-xs font-semibold text-red-500 hover:text-red-600"><Trash2 size={12} /> Remove all photos</button>
+                )}
+            </div>
         </div>
     );
 };
@@ -130,6 +193,7 @@ const DocumentSlot = ({ label, doc, onSelect, onRemove }) => {
                 <div className="relative">
                     <img src={doc.preview} alt={label} className="h-24 w-full rounded-lg object-cover" />
                     <button type="button" onClick={onRemove} className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white shadow-md"><X size={11} /></button>
+                    <button type="button" onClick={() => inputRef.current?.click()} className="absolute bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-black/80">Replace</button>
                 </div>
             ) : (
                 <button type="button" onClick={() => inputRef.current?.click()} className="flex h-24 w-full flex-col items-center justify-center gap-1 text-slate-400 hover:text-[#001f3f]">
@@ -137,12 +201,14 @@ const DocumentSlot = ({ label, doc, onSelect, onRemove }) => {
                 </button>
             )}
             <p className="mt-2 truncate text-[11px] font-medium text-slate-500">{label}</p>
-            <input ref={inputRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) onSelect({ file: f, preview: URL.createObjectURL(f) }); }} />
+            <input ref={inputRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) onSelect({ file: f, preview: URL.createObjectURL(f) }); e.target.value = ''; }} />
         </div>
     );
 };
 
-export const AdminAddVehicleForm = () => {
+// vehicleId set -> Edit mode: loads the vehicle, fills every step, saves with PUT /vehicles/:id
+export const AdminAddVehicleForm = ({ vehicleId = null }) => {
+    const isEdit = Boolean(vehicleId);
     const navigate = useNavigate();
     const [step, setStep] = useState(1);
     const [form, setForm] = useState(initialForm);
@@ -150,11 +216,23 @@ export const AdminAddVehicleForm = () => {
     const [submitted, setSubmitted] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [createVehicle] = useCreateAdminVehicleMutation();
+    const [updateVehicle] = useUpdateAdminVehicleMutation();
+    const { data: vehicleRes, isLoading: loadingVehicle, isError: vehicleError, error: vehicleErr, refetch: refetchVehicle } =
+        useGetAdminVehicleByIdQuery(vehicleId, { skip: !isEdit, refetchOnMountOrArgChange: true });
+    const [prefilled, setPrefilled] = useState(!isEdit);
+
+    // Fill the form once the vehicle arrives (set during render, once)
+    const loadedVehicle = vehicleRes?.data;
+    if (isEdit && loadedVehicle?.id && !prefilled) {
+        setForm(vehicleToForm(loadedVehicle));
+        setPrefilled(true);
+    }
 
     const set = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
     const toggleFeature = (feature) => setForm((prev) => ({ ...prev, features: prev.features.includes(feature) ? prev.features.filter((f) => f !== feature) : [...prev.features, feature] }));
     const addImages = (newItems) => setForm((prev) => ({ ...prev, images: [...prev.images, ...newItems] }));
     const removeImage = (idx) => setForm((prev) => ({ ...prev, images: prev.images.filter((_, i) => i !== idx) }));
+    const clearImages = () => setForm((prev) => ({ ...prev, images: [] }));
     const setDocument = (key, doc) => setForm((prev) => ({ ...prev, documents: { ...prev.documents, [key]: doc } }));
     const removeDocument = (key) => setForm((prev) => { const next = { ...prev.documents }; delete next[key]; return { ...prev, documents: next }; });
 
@@ -182,12 +260,20 @@ export const AdminAddVehicleForm = () => {
         return Object.keys(req).length === 0;
     };
 
+    // Check every step with required fields before saving; open the first one that has a problem
+    const validateAll = () => {
+        for (const s of [1, 2, 4]) {
+            if (!validateStep(s)) { setStep(s); return false; }
+        }
+        return true;
+    };
+
     const goNext = () => { if (!validateStep(step)) return; setStep((s) => Math.min(s + 1, steps.length)); };
     const goBack = () => setStep((s) => Math.max(s - 1, 1));
 
     // Saves through POST /api/vehicles — an admin's listing is published right away (or kept as a draft)
     const handleSubmit = async () => {
-        if (!validateStep(4)) { setStep(4); return; }
+        if (!validateAll()) return;
         setSubmitting(true);
         try {
             const formData = new FormData();
@@ -206,23 +292,40 @@ export const AdminAddVehicleForm = () => {
             ];
             simpleFields.forEach((key) => {
                 const value = form[key];
-                if (value !== undefined && value !== null && value !== '') formData.append(key, String(value));
+                // Edit: empty values are sent too, so a cleared field (variant, colour, description...) is cleared on the server
+                if (value !== undefined && value !== null && (value !== '' || isEdit)) formData.append(key, String(value));
             });
+            if (isEdit) formData.append('clearEmpty', 'true');
             form.features.forEach((item) => formData.append('features', item));
             form.images.forEach((item) => { if (item?.file) formData.append('images', item.file); });
             if (form.documents?.rcFront?.file) formData.append('rcFront', form.documents.rcFront.file);
             if (form.documents?.insuranceDocument?.file) formData.append('insuranceDocument', form.documents.insuranceDocument.file);
-            formData.append('publishImmediately', form.publishImmediately ? 'true' : 'false');
 
+            if (isEdit) {
+                // Photos the admin kept (in order) — removed ones are deleted on the server; new files are appended
+                formData.append('existingImages', JSON.stringify(form.images.filter((i) => i?.url && !i.file).map((i) => i.url)));
+                if (!form.documents?.rcFront) formData.append('removeRcFront', 'true');
+                if (!form.documents?.insuranceDocument) formData.append('removeInsuranceDocument', 'true');
+
+                const response = await updateVehicle({ id: vehicleId, formData }).unwrap();
+                toast.success(response?.message || 'Vehicle updated');
+                navigate('/admin/dashboard/all-vehicles');
+                return;
+            }
+
+            formData.append('publishImmediately', form.publishImmediately ? 'true' : 'false');
             const response = await createVehicle(formData).unwrap();
             toast.success(response?.message || 'Vehicle added');
             setSubmitted(true);
         } catch (err) {
-            toast.error(err?.data?.message || 'Failed to add the vehicle');
+            toast.error(err?.data?.message || (isEdit ? 'Failed to update the vehicle' : 'Failed to add the vehicle'));
         } finally {
             setSubmitting(false);
         }
     };
+
+    if (isEdit && (loadingVehicle || (!prefilled && !vehicleError))) return <AdminLoading label="Loading vehicle details..." />;
+    if (isEdit && vehicleError) return <AdminError error={vehicleErr} onRetry={refetchVehicle} label="Failed to load this vehicle." />;
 
     if (submitted) {
         return (
@@ -243,11 +346,14 @@ export const AdminAddVehicleForm = () => {
     return (
         <div className="space-y-5">
             <div className="animate-fadeInUp flex items-center gap-3 rounded-2xl border border-[#001f3f]/15 bg-gradient-to-r from-[#e6f2ff] to-white p-4">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#001f3f] text-white"><ShieldCheck size={18} /></div>
-                <div>
-                    <p className="text-sm font-bold text-slate-900">Adding as Admin</p>
-                    <p className="text-xs text-slate-500">Vehicles added here can be published directly — no separate approval step needed.</p>
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#001f3f] text-white">{isEdit ? <Pencil size={18} /> : <ShieldCheck size={18} />}</div>
+                <div className="min-w-0 flex-1">
+                    <p className="text-sm font-bold text-slate-900">{isEdit ? `Editing as Admin: ${form.title || 'Vehicle'}` : 'Adding as Admin'}</p>
+                    <p className="text-xs text-slate-500">{isEdit ? 'All existing details are filled in. Jump to any step, change what you need, then save.' : 'Vehicles added here can be published directly — no separate approval step needed.'}</p>
                 </div>
+                {isEdit && (
+                    <button type="button" onClick={() => navigate('/admin/dashboard/all-vehicles')} className="shrink-0 rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Cancel</button>
+                )}
             </div>
 
             <div className="animate-fadeInUp rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
@@ -257,9 +363,10 @@ export const AdminAddVehicleForm = () => {
                         const Icon = s.icon;
                         const isActive = step === s.id;
                         const isDone = step > s.id;
+                        const canJump = isDone || (isEdit && !isActive);
                         return (
                             <div key={s.id} className="flex flex-1 items-center">
-                                <button type="button" onClick={() => { if (isDone) setStep(s.id); }} className="flex shrink-0 flex-col items-center gap-1.5">
+                                <button type="button" onClick={() => { if (canJump) setStep(s.id); }} className="flex shrink-0 flex-col items-center gap-1.5">
                                     <div className={`flex h-9 w-9 items-center justify-center rounded-full border-2 text-xs font-bold transition ${isActive ? 'border-[#001f3f] bg-[#001f3f] text-white shadow-md shadow-[#001f3f]/20' : isDone ? 'border-emerald-400 bg-emerald-50 text-emerald-600' : 'border-slate-200 bg-slate-50 text-slate-400'}`}>
                                         {isDone ? <Check size={15} /> : <Icon size={15} />}
                                     </div>
@@ -391,8 +498,8 @@ export const AdminAddVehicleForm = () => {
                 {step === 5 && (
                     <div className="space-y-8">
                         <div>
-                            <SectionHeading icon={ImageIcon} title="Vehicle Images" subtitle="Attach multiple photos at once" />
-                            <MultiImageUpload images={form.images} onAdd={addImages} onRemove={removeImage} max={15} />
+                            <SectionHeading icon={ImageIcon} title="Vehicle Images" subtitle={isEdit ? 'Remove photos you don\'t want, add new ones, or remove all to replace them' : 'Attach multiple photos at once'} />
+                            <MultiImageUpload images={form.images} onAdd={addImages} onRemove={removeImage} onClear={isEdit ? clearImages : undefined} max={15} />
                         </div>
                         <div>
                             <SectionHeading icon={FileText} title="Documents" subtitle="Upload RC and Insurance images" />
@@ -408,7 +515,7 @@ export const AdminAddVehicleForm = () => {
                                 <TextArea rows={5} value={form.description} onChange={(e) => set('description', e.target.value)} placeholder="Condition, history, why it's being sold..." />
                             </Field>
                         </div>
-                        <div>
+                        {!isEdit && <div>
                             <SectionHeading icon={ShieldCheck} title="Publishing" />
                             <label className="flex items-center justify-between rounded-xl border-2 border-slate-200 bg-slate-50 px-4 py-3.5">
                                 <div>
@@ -419,7 +526,7 @@ export const AdminAddVehicleForm = () => {
                                     <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${form.publishImmediately ? 'translate-x-5' : 'translate-x-0.5'}`} />
                                 </button>
                             </label>
-                        </div>
+                        </div>}
                     </div>
                 )}
 
@@ -429,13 +536,22 @@ export const AdminAddVehicleForm = () => {
                         <ChevronLeft size={15} /> Back
                     </button>
                     <p className="text-xs font-medium text-slate-400">Step {step} of {steps.length}</p>
-                    {step < steps.length ? (
+                    {isEdit && step < steps.length ? (
+                        <div className="flex items-center gap-2">
+                            <button type="button" onClick={handleSubmit} disabled={submitting} className="flex items-center gap-1.5 rounded-xl border-2 border-[#001f3f] bg-white px-4 py-2.5 text-sm font-bold text-[#001f3f] transition hover:bg-[#e6f2ff] disabled:opacity-60">
+                                {submitting ? 'Saving...' : 'Save Changes'}
+                            </button>
+                            <button type="button" onClick={goNext} className="flex items-center gap-1.5 rounded-xl bg-[#001f3f] px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-[#001f3f]/20 transition hover:-translate-y-0.5 hover:bg-[#002a55] hover:shadow-lg">
+                                Next <ChevronRight size={15} />
+                            </button>
+                        </div>
+                    ) : step < steps.length ? (
                         <button type="button" onClick={goNext} className="flex items-center gap-1.5 rounded-xl bg-[#001f3f] px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-[#001f3f]/20 transition hover:-translate-y-0.5 hover:bg-[#002a55] hover:shadow-lg">
                             Next <ChevronRight size={15} />
                         </button>
                     ) : (
                         <button type="button" onClick={handleSubmit} disabled={submitting} className="flex items-center gap-1.5 rounded-xl bg-[#001f3f] px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-[#001f3f]/20 transition hover:-translate-y-0.5 hover:bg-[#002a55] hover:shadow-lg disabled:opacity-60">
-                            {submitting ? 'Saving...' : form.publishImmediately ? 'Publish Vehicle' : 'Save as Draft'}
+                            {submitting ? 'Saving...' : isEdit ? 'Update Vehicle' : form.publishImmediately ? 'Publish Vehicle' : 'Save as Draft'}
                             {!submitting && <Check size={15} />}
                         </button>
                     )}

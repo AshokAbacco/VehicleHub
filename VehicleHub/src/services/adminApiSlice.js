@@ -28,6 +28,17 @@ export const adminApi = apiSlice.injectEndpoints({
       query: (formData) => ({ url: '/vehicles', method: 'POST', body: formData }),
       invalidatesTags: [...ADMIN, 'Vehicle'],
     }),
+    // Full vehicle (all form fields + image URLs) for the admin Edit form — never served from an old cache
+    getAdminVehicleById: builder.query({
+      query: (id) => `/vehicles/${id}`,
+      keepUnusedDataFor: 0,
+    }),
+    // Admin "Edit Vehicle": PUT /vehicles/:id (multipart). Send "existingImages" (JSON array of kept URLs)
+    // + new "images" files; "rcFront" / "insuranceDocument" files replace, "removeRcFront" / "removeInsuranceDocument" clear.
+    updateAdminVehicle: builder.mutation({
+      query: ({ id, formData }) => ({ url: `/vehicles/${id}`, method: 'PUT', body: formData }),
+      invalidatesTags: [...ADMIN, 'Vehicle'],
+    }),
     // ---------------- Plan payments (Pricing page subscriptions) ----------------
     // params: { search, planStatus, paymentStatus, location, duration, from, to, sort, order, page, limit }
     getPlanPayments: builder.query({
@@ -193,6 +204,8 @@ export const {
   useGetAdminVehiclesQuery,
   useDeleteAdminVehicleMutation,
   useCreateAdminVehicleMutation,
+  useGetAdminVehicleByIdQuery,
+  useUpdateAdminVehicleMutation,
   useGetPendingVehiclesQuery,
   useAdminApproveVehicleMutation: useApproveVehicleMutation,
   useAdminRejectVehicleMutation: useRejectVehicleMutation,

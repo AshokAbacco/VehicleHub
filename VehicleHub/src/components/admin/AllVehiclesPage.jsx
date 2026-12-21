@@ -3,9 +3,9 @@
 // already has orders/inspections linked to it.
 import { useState, useMemo, useEffect } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
-import { Search, Eye, Trash2, Car } from 'lucide-react';
+import { Search, Eye, Trash2, Car, Pencil, PlusCircle } from 'lucide-react';
 import { useGetAdminVehiclesQuery, useDeleteAdminVehicleMutation } from '../../services/adminApiSlice.js';
 import { VehicleDetailModal } from '../../components/admin/VehicleDetailModal.jsx';
 import { AdminConfirmDeleteModal } from '../../components/admin/AdminConfirmDeleteModal.jsx';
@@ -25,6 +25,7 @@ const FILTERS = ['all', 'live', 'pending', 'sold', 'rejected', 'draft', 'archive
 
 export const AllVehiclesPage = () => {
     const [searchParams] = useSearchParams();
+    const navigate = useNavigate();
     const [search, setSearch] = useState(searchParams.get('search') || '');
     const [filter, setFilter] = useState('all');
     const [viewing, setViewing] = useState(null);
@@ -45,6 +46,9 @@ export const AllVehiclesPage = () => {
             .filter((v) => !q || [v.title, v.seller, v.category, v.brand, v.registrationNumber].filter(Boolean).some((f) => String(f).toLowerCase().includes(q)));
     }, [items, search, filter]);
 
+    // Edit opens the Add Vehicle form with this vehicle's details filled in
+    const editVehicle = (v) => navigate(`/admin/dashboard/add-vehicle?edit=${v.id}`);
+
     const confirmDelete = async () => {
         try {
             const res = await deleteVehicle(deleting.id).unwrap();
@@ -63,7 +67,15 @@ export const AllVehiclesPage = () => {
                     <h1 className="flex items-center gap-2 text-2xl font-extrabold text-slate-900"><Car size={22} className="text-[#001f3f]" /> All Vehicles</h1>
                     <p className="text-sm text-slate-500">Every listing across every seller on the platform.</p>
                 </div>
-                <span className="w-fit rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 shadow-sm">{filtered.length} vehicles</span>
+                <div className="flex items-center gap-2">
+                    <span className="w-fit rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 shadow-sm">{filtered.length} vehicles</span>
+                    <button
+                        onClick={() => navigate('/admin/dashboard/add-vehicle')}
+                        className="flex items-center gap-1.5 rounded-xl bg-[#001f3f] px-4 py-2 text-sm font-bold text-white shadow-md shadow-[#001f3f]/20 transition hover:-translate-y-0.5 hover:bg-[#002a55] hover:shadow-lg"
+                    >
+                        <PlusCircle size={15} /> Add Vehicle
+                    </button>
+                </div>
             </div>
 
             <div className="animate-fadeInUp flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm">
@@ -118,7 +130,8 @@ export const AllVehiclesPage = () => {
                                     </td>
                                     <td className="px-5 py-3.5">
                                         <div className="flex items-center gap-1.5">
-                                            <button onClick={() => setViewing(v)} title="View details" className="rounded-full p-1.5 text-slate-400 hover:bg-[#e6f2ff] hover:text-[#001f3f]"><Eye size={15} /></button>
+                                            <button onClick={() => setViewing(v)} title="View details & photos" className="rounded-full p-1.5 text-slate-400 hover:bg-[#e6f2ff] hover:text-[#001f3f]"><Eye size={15} /></button>
+                                            <button onClick={() => editVehicle(v)} title="Edit" className="rounded-full p-1.5 text-slate-400 hover:bg-[#e6f2ff] hover:text-[#001f3f]"><Pencil size={15} /></button>
                                             <button onClick={() => setDeleting(v)} title="Delete" className="rounded-full p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"><Trash2 size={15} /></button>
                                         </div>
                                     </td>
@@ -129,7 +142,7 @@ export const AllVehiclesPage = () => {
                 </div>
             )}
 
-            {viewing && <VehicleDetailModal vehicle={viewing} onClose={() => setViewing(null)} />}
+            {viewing && <VehicleDetailModal vehicle={viewing} onClose={() => setViewing(null)} onEdit={() => editVehicle(viewing)} />}
             {deleting && (
                 <AdminConfirmDeleteModal
                     itemName={deleting.title}
