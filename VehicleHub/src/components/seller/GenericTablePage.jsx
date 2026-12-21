@@ -165,8 +165,8 @@ const HIDDEN_KEYS = new Set([
     'title', 'category', 'price', 'views', 'description', 'features',
 ]);
 
-const ImageGalleryModal = ({ images, onClose }) => {
-    const [activeImage, setActiveImage] = useState(0);
+const ImageGalleryModal = ({ images, startIndex = 0, onClose }) => {
+    const [activeImage, setActiveImage] = useState(startIndex);
 
     useEffect(() => {
         const handleKey = (e) => { if (e.key === 'Escape') onClose(); };
@@ -226,10 +226,70 @@ const ImageGalleryModal = ({ images, onClose }) => {
     );
 };
 
+// Photos shown inside the details view: large preview, arrows, thumbnails; click to open full screen
+const PhotoPreview = ({ images, title, onOpen }) => {
+    const [active, setActive] = useState(0);
+    if (images.length === 0) {
+        return (
+            <div className="flex items-center gap-2 rounded-2xl border border-dashed border-slate-200 bg-white p-4 text-sm text-slate-400">
+                <ImageIcon size={16} /> No photos uploaded
+            </div>
+        );
+    }
+    const go = (dir) => setActive((i) => (i + dir + images.length) % images.length);
+    return (
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="mb-3 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                    <ImageIcon size={16} className="text-slate-400" />
+                    <h4 className="text-sm font-bold text-slate-900">Photos ({images.length})</h4>
+                </div>
+                <button
+                    onClick={() => onOpen(active)}
+                    className="flex items-center gap-1.5 rounded-lg bg-[#001f3f] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#001f3f]/90"
+                >
+                    <Eye size={13} /> View full
+                </button>
+            </div>
+            <div className="grid gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+                <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-900">
+                    <button type="button" onClick={() => onOpen(active)} className="block w-full" aria-label="Open photo full screen">
+                        <img src={images[active]} alt={`${title || 'Listing'} photo ${active + 1}`} className="h-60 w-full object-contain sm:h-72" />
+                    </button>
+                    <span className="absolute left-3 top-3 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-semibold text-white">{active + 1} / {images.length}</span>
+                    {images.length > 1 && (
+                        <>
+                            <button type="button" onClick={() => go(-1)} aria-label="Previous photo" className="absolute left-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-slate-800 shadow transition hover:bg-white"><ChevronLeft size={18} /></button>
+                            <button type="button" onClick={() => go(1)} aria-label="Next photo" className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-slate-800 shadow transition hover:bg-white"><ChevronRight size={18} /></button>
+                        </>
+                    )}
+                </div>
+                {images.length > 1 && (
+                    <div className="grid max-h-72 grid-cols-4 content-start gap-2 overflow-y-auto md:grid-cols-3">
+                        {images.map((url, idx) => (
+                            <button
+                                key={`${url}-${idx}`}
+                                type="button"
+                                onClick={() => setActive(idx)}
+                                className={`relative aspect-square overflow-hidden rounded-lg border-2 transition ${idx === active ? 'border-[#001f3f]' : 'border-transparent opacity-70 hover:opacity-100'}`}
+                            >
+                                <img src={url} alt={`Photo ${idx + 1}`} className="h-full w-full object-cover" />
+                                {idx === 0 && <span className="absolute bottom-1 left-1 rounded-full bg-[#001f3f] px-1.5 text-[9px] font-bold text-white">Cover</span>}
+                            </button>
+                        ))}
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+};
+
 const DetailsModal = ({ row, onClose, onDelete, onEdit }) => {
-    const [showGallery, setShowGallery] = useState(false);
+    const [galleryIndex, setGalleryIndex] = useState(null); // photo open full screen
+    const showGallery = galleryIndex !== null;
     const approval = row.status ? approvalMeta[row.status] : null;
-    const images = Array.isArray(row.images) ? row.images : [];
+    const isVehicle = Array.isArray(row.images); // this table also lists payments, invoices, team members
+    const images = isVehicle ? row.images.filter(Boolean) : [];
     const rejectionReason = row.rejectReason || row.rejectedReason || row.reason || row.adminReason || '';
 
     useEffect(() => {
@@ -280,6 +340,8 @@ const DetailsModal = ({ row, onClose, onDelete, onEdit }) => {
 
                 {/* Scrollable body */}
                 <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
+                    {isVehicle && <PhotoPreview images={images} title={row.title} onOpen={setGalleryIndex} />}
+
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                         <StatChip icon={Car} label="Category" value={row.category} />
                         <StatChip icon={Eye} label="Views" value={row.views} />
@@ -340,7 +402,7 @@ const DetailsModal = ({ row, onClose, onDelete, onEdit }) => {
                     <div className="flex flex-wrap items-center gap-2">
                         {images.length > 0 && (
                             <button
-                                onClick={() => setShowGallery(true)}
+                                onClick={() => setGalleryIndex(0)}
                                 className="flex items-center gap-2 rounded-xl bg-[#001f3f] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#001f3f]/90"
                             >
                                 <ImageIcon size={16} /> View Photos ({images.length})
@@ -395,7 +457,7 @@ const DetailsModal = ({ row, onClose, onDelete, onEdit }) => {
                 </div>
             </div >
 
-            {showGallery && <ImageGalleryModal images={images} onClose={() => setShowGallery(false)} />}
+            {showGallery && <ImageGalleryModal images={images} startIndex={galleryIndex} onClose={() => setGalleryIndex(null)} />}
         </div >,
         document.body
     );

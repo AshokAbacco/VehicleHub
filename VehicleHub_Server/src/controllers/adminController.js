@@ -14,6 +14,8 @@
 //   GET    /inspectors     GET /inspections   POST /inspections { vehicleId, inspectorId, scheduledAt, priority, deadline }
 // ============================================================
 import { prisma } from "../config/db.js";
+import { countBlockingLinks, isForeignKeyError, linkSummary, purgeVehicle } from "../utils/vehicleLinks.js";
+import { deleteStoredFiles } from "../utils/storeUpload.js";
 import { AWAITING_REVIEW_WHERE } from "../utils/listingStatus.js";
 import { toVehicleDTO, vehicleStage, categoryEmoji } from "../utils/vehicleDto.js";
 import { inspectionInclude, toInspectionDTO, inspectionNo } from "../utils/inspectionDto.js";
@@ -279,21 +281,54 @@ export const getVehicles = async (req, res, next) => {
   }
 };
 
-// Delete when nothing references the vehicle; otherwise archive it (kept for order/payment history)
+// GET /api/admin/vehicles/:id/links — what is linked to the vehicle (shown in the delete dialog)
+export const getVehicleLinks = async (req, res, next) => {
+  try {
+    const v = await prisma.vehicle.findUnique({ where: { id: req.params.id }, select: { id: true } });
+    if (!v) return fail(res, "Vehicle not found", 404);
+    return ok(res, await linkSummary(v.id));
+  } catch (error) {
+    next(error);
+  }
+};
+
+const vehicleFileUrls = (v) =>
+  [...(v?.images || []), ...(v?.documentImages || []), ...(v?.interiorImages || []), ...(v?.exteriorImages || []),
+    v?.rcFront, v?.rcBack, v?.insuranceDocument, v?.pollutionDocument, v?.invoiceDocument, v?.ownershipProof, v?.thumbnail]
+    .filter((u) => typeof u === "string" && u);
+
+// DELETE /api/admin/vehicles/:id
+//   default            -> delete when nothing references the vehicle; otherwise archive it (kept for order/payment history)
+//   ?permanent=true    -> delete the vehicle AND its inquiries, orders, payments, inspections, reviews and loans
 export const deleteVehicle = async (req, res, next) => {
   try {
-    const v = await prisma.vehicle.findUnique({ where: { id: req.params.id }, select: { id: true, title: true, status: true, sellerId: true } });
+    const v = await prisma.vehicle.findUnique({ where: { id: req.params.id } });
     if (!v) return fail(res, "Vehicle not found", 404);
-    let archived = false;
-    try {
-      await prisma.$transaction([
-        prisma.wishlist.deleteMany({ where: { vehicleId: v.id } }),
-        prisma.cartItem.deleteMany({ where: { vehicleId: v.id } }),
-        prisma.vehicle.delete({ where: { id: v.id } }),
-      ]);
-    } catch (err) {
-      if (err?.code !== "P2003") throw err;
-      archived = true;
+
+    if (String(req.query.permanent).toLowerCase() === "true") {
+      const { counts, total } = await linkSummary(v.id);
+      await purgeVehicle(v.id);
+      await deleteStoredFiles(vehicleFileUrls(v)).catch(() => {}); // storage cleanup must not undo the delete
+      await prisma.activityLog.create({ data: { userId: req.user.id, action: "vehicle.deleted_permanently", entityType: "Vehicle", entityId: v.id, metadata: { title: v.title, removedLinks: counts } } });
+      return ok(res, { id: v.id, archived: false, permanent: true, removedLinks: counts },
+        total ? `Vehicle and ${total} linked record${total === 1 ? "" : "s"} deleted permanently` : "Vehicle deleted permanently");
+    }
+
+    // Linked inquiries / orders / inspections / payments: archive instead (kept for history)
+    let archived = (await countBlockingLinks(v.id)) > 0;
+    if (!archived) {
+      try {
+        await prisma.$transaction([
+          prisma.wishlist.deleteMany({ where: { vehicleId: v.id } }),
+          prisma.cartItem.deleteMany({ where: { vehicleId: v.id } }),
+          prisma.vehicle.delete({ where: { id: v.id } }),
+        ]);
+      } catch (err) {
+        if (!isForeignKeyError(err)) throw err; // a link added since the check
+        archived = true;
+      }
+    }
+    if (archived) {
       await prisma.vehicle.update({ where: { id: v.id }, data: { status: "ARCHIVED", isApproved: false } });
       await prisma.vehicleStatusHistory.create({ data: { vehicleId: v.id, fromStatus: v.status, toStatus: "ARCHIVED", reason: "Removed by admin", changedById: req.user.id } });
     }

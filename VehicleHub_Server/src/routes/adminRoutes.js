@@ -17,7 +17,8 @@ router.get("/dashboard", admin.getDashboard);
 
 // Vehicles
 router.get("/vehicles", admin.getVehicles);
-router.delete("/vehicles/:id", admin.deleteVehicle);
+router.get("/vehicles/:id/links", admin.getVehicleLinks);
+router.delete("/vehicles/:id", admin.deleteVehicle); // ?permanent=true also removes linked records
 
 // Sellers: applications + approved sellers (fixed paths before "/sellers/:id")
 router.get("/sellers", admin.getSellers);

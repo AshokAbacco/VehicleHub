@@ -523,7 +523,7 @@ export const AdminAddVehicleForm = ({ vehicleId = null }) => {
                                     <p className="text-xs text-slate-400">Goes live right away. Turn off to save as a draft instead.</p>
                                 </div>
                                 <button type="button" onClick={() => set('publishImmediately', !form.publishImmediately)} className={`relative h-6 w-11 shrink-0 rounded-full transition ${form.publishImmediately ? 'bg-[#001f3f]' : 'bg-slate-300'}`}>
-                                    <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${form.publishImmediately ? 'translate-x-5' : 'translate-x-0.5'}`} />
+                                    <span className={`absolute left-0 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${form.publishImmediately ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
                                 </button>
                             </label>
                         </div>}

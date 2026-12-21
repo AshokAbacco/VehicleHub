@@ -16,6 +16,7 @@
 import vehicleService from "../services/vehicleService.js";
 import { sendSuccess, sendError } from "../utils/response.js";
 import { prisma } from "../config/db.js";
+import { countBlockingLinks, isForeignKeyError } from "../utils/vehicleLinks.js";
 import { storeUpload, deleteStoredFiles } from "../utils/storeUpload.js";
 import { toVehicleDTO, toPublicVehicle, categoryEmoji } from "../utils/vehicleDto.js";
 import { AWAITING_REVIEW_WHERE, LIVE_STATUSES, notifyAdmins } from "../utils/listingStatus.js";
@@ -436,6 +437,9 @@ const removeVehicle = async (req, res) => {
   const vehicle = await loadOwnedVehicle(req, res);
   if (!vehicle) return;
   const id = vehicle.id;
+  const linkedMessage =
+    "This vehicle has inquiries, orders or inspections linked to it and can't be deleted. Mark it as sold or archive it instead.";
+  if ((await countBlockingLinks(id)) > 0) return sendError(res, linkedMessage, 409);
   try {
     await prisma.$transaction([
       prisma.wishlist.deleteMany({ where: { vehicleId: id } }),
@@ -444,13 +448,7 @@ const removeVehicle = async (req, res) => {
     ]);
   } catch (err) {
     // Foreign key: vehicle already has orders / inquiries / inspections / payments
-    if (err?.code === "P2003") {
-      return sendError(
-        res,
-        "This vehicle has inquiries, orders or inspections linked to it and can't be deleted. Mark it as sold or archive it instead.",
-        409,
-      );
-    }
+    if (isForeignKeyError(err)) return sendError(res, linkedMessage, 409);
     throw err;
   }
   await deleteStoredFiles(vehicleFiles(vehicle));

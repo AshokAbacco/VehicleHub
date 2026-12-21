@@ -14,7 +14,7 @@ const sections = [
         title: 'Marketplace',
         items: [
             { to: '/admin/dashboard/all-vehicles', label: 'All Vehicles', icon: Car },
-            { to: '/admin/dashboard/add-vehicle', label: 'Add Vehicle', icon: PlusCircle },
+            // { to: '/admin/dashboard/add-vehicle', label: 'Add Vehicle', icon: PlusCircle },
             { to: '/admin/dashboard/sellers', label: 'Sellers', icon: UserCircle2, badgeKey: 'sellers' },
             { to: '/admin/dashboard/buyers', label: 'Buyers', icon: Users },
             { to: '/admin/dashboard/carts', label: 'Carts & Wishlist', icon: ShoppingCart },

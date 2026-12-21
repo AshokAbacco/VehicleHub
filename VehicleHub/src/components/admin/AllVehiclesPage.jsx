@@ -8,7 +8,7 @@ import { toast } from 'react-hot-toast';
 import { Search, Eye, Trash2, Car, Pencil, PlusCircle } from 'lucide-react';
 import { useGetAdminVehiclesQuery, useDeleteAdminVehicleMutation } from '../../services/adminApiSlice.js';
 import { VehicleDetailModal } from '../../components/admin/VehicleDetailModal.jsx';
-import { AdminConfirmDeleteModal } from '../../components/admin/AdminConfirmDeleteModal.jsx';
+import { AdminVehicleDeleteModal } from '../../components/admin/AdminVehicleDeleteModal.jsx';
 import { AdminLoading, AdminError, AdminEmpty } from './AdminState.jsx';
 import { formatINR } from '../../utils/formatCurrency.js';
 import { isUnverifiedListing } from '../../utils/listingVerification.js';
@@ -49,9 +49,10 @@ export const AllVehiclesPage = () => {
     // Edit opens the Add Vehicle form with this vehicle's details filled in
     const editVehicle = (v) => navigate(`/admin/dashboard/add-vehicle?edit=${v.id}`);
 
-    const confirmDelete = async () => {
+    // permanent: true also deletes the vehicle's inquiries, orders, payments, inspections...
+    const confirmDelete = async (permanent) => {
         try {
-            const res = await deleteVehicle(deleting.id).unwrap();
+            const res = await deleteVehicle({ id: deleting.id, permanent }).unwrap();
             toast.success(res?.message || 'Vehicle deleted');
             setDeleting(null);
         } catch (err) {
@@ -144,10 +145,12 @@ export const AllVehiclesPage = () => {
 
             {viewing && <VehicleDetailModal vehicle={viewing} onClose={() => setViewing(null)} onEdit={() => editVehicle(viewing)} />}
             {deleting && (
-                <AdminConfirmDeleteModal
-                    itemName={deleting.title}
+                <AdminVehicleDeleteModal
+                    vehicle={deleting}
+                    busy={deletingNow}
                     onCancel={() => !deletingNow && setDeleting(null)}
-                    onConfirm={confirmDelete}
+                    onArchive={() => confirmDelete(false)}
+                    onDeletePermanently={() => confirmDelete(true)}
                 />
             )}
         </div>

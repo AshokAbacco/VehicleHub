@@ -19,9 +19,19 @@ export const adminApi = apiSlice.injectEndpoints({
       query: (search) => (search ? `/admin/vehicles?search=${encodeURIComponent(search)}` : '/admin/vehicles'),
       providesTags: [...ADMIN, 'Vehicle'],
     }),
+    // deleteAdminVehicle(id) -> delete, or archive when it has linked records
+    // deleteAdminVehicle({ id, permanent: true }) -> delete it with its inquiries, orders, payments, inspections...
     deleteAdminVehicle: builder.mutation({
-      query: (id) => ({ url: `/admin/vehicles/${id}`, method: 'DELETE' }),
+      query: (arg) => {
+        const { id, permanent } = typeof arg === 'object' ? arg : { id: arg };
+        return { url: `/admin/vehicles/${id}${permanent ? '?permanent=true' : ''}`, method: 'DELETE' };
+      },
       invalidatesTags: [...ADMIN, 'Vehicle'],
+    }),
+    // { counts: { inquiries, orders, inspections, reviews, loans, payments }, total } — for the delete dialog
+    getAdminVehicleLinks: builder.query({
+      query: (id) => `/admin/vehicles/${id}/links`,
+      keepUnusedDataFor: 0,
     }),
     // Admin "Add Vehicle" uses the same endpoint as sellers (admins' listings go live directly)
     createAdminVehicle: builder.mutation({
@@ -203,6 +213,7 @@ export const {
 
   useGetAdminVehiclesQuery,
   useDeleteAdminVehicleMutation,
+  useGetAdminVehicleLinksQuery,
   useCreateAdminVehicleMutation,
   useGetAdminVehicleByIdQuery,
   useUpdateAdminVehicleMutation,
