@@ -6,7 +6,7 @@ import { CompareBar } from "../../hooks/Comparebar.jsx";
 import { CarCategoryCarousel } from "../../components/Home/CarCategoryCarousel.jsx";
 import { useGetHomepageVehiclesQuery } from "../../services/vehicleApiSlice.js";
 
-const heroBanner = "https://images.unsplash.com/photo-1519641471654-76ce0107ad1b?auto=format&fit=crop&w=2200&q=80";
+const heroBanner = "https://pub-42af405ceba340aebd5fb14bbd59d42d.r2.dev/VehicleHub/Banners/Modern%20Showroom%20Consultation%20with%20MotorDesk.png";
 const fallbackHeroImage = heroBanner;
 
 const highlights = [
@@ -99,32 +99,42 @@ export const HomePage = () => {
     };
 
     return (
-        <div className="min-h-screen w-full overflow-x-hidden bg-slate-50 text-slate-900">
+        <div className="min-h-screen w-full overflow-x-clip bg-slate-50 text-slate-900">
+            {/* overflow-x-clip (not -hidden): -hidden would also clip the hero where it slides up under the navbar */}
             <Helmet>
                 <title>VehicleHub | Premium Vehicle Marketplace</title>
                 <meta name="description" content="A modern premium vehicle marketplace with verified listings, inspections, financing, and role-based dashboards." />
             </Helmet>
 
             {/* Hero */}
-            <section className="relative h-[52vh] min-h-[380px] overflow-hidden sm:h-[75vh] sm:min-h-[520px] lg:h-[80vh] lg:min-h-[650px]">
+            {/* Starts behind the Navbar (pulled up by its height, --navbar-h). data-navbar-overlay keeps the Navbar
+                transparent while this banner is under it. */}
+            <section
+                data-navbar-overlay
+                style={{ marginTop: "calc(-1 * var(--navbar-h, 0px))" }}
+                className="relative h-[60vh] min-h-[460px] overflow-hidden sm:h-[80vh] sm:min-h-[600px] lg:h-[92vh] lg:min-h-[760px]"
+            >
                 <img
                     src={heroImage}
                     alt=""
                     onError={() => setHeroImage(fallbackHeroImage)}
                     className="absolute inset-0 h-full w-full object-cover"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-black/10" />
-                <div className="absolute inset-0 bg-gradient-to-r from-black/50 via-transparent to-transparent" />
+                {/* Lighter shading: just enough behind the text on the left, the photo stays bright */}
+                <div className="absolute inset-0 bg-gradient-to-r from-black/45 via-black/15 to-transparent md:via-black/10" />
+                <div className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/35 to-transparent" />
+                {/* Light fade at the very top so the navbar's dark logo and labels read on the photo */}
+                <div className="absolute inset-x-0 top-0 h-44 bg-gradient-to-b from-white/60 via-white/25 to-transparent" />
 
-                <div className="relative z-10 mx-auto flex h-full max-w-7xl items-center px-4 sm:px-8 lg:px-8">
+                <div style={{ paddingTop: "var(--navbar-h, 0px)" }} className="relative z-10 mx-auto flex h-full max-w-7xl items-center px-4 sm:px-8 lg:px-8">
                     <div className="max-w-xl animate-fadeInUp space-y-2.5 sm:space-y-4">
                         <span className="inline-flex items-center gap-1.5 rounded-full bg-[#001f3f] px-3 py-1 text-xs font-bold uppercase tracking-wide text-white shadow-lg shadow-[#001f3f]/30">
                             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" /> Featured
                         </span>
-                        <h1 className="text-2xl font-extrabold leading-[1.15] tracking-tight text-white sm:text-4xl lg:text-5xl xl:text-6xl">
+                        <h1 className="text-2xl font-extrabold leading-[1.15] tracking-tight text-white [text-shadow:0_2px_14px_rgba(0,0,0,0.45)] sm:text-4xl lg:text-5xl xl:text-6xl">
                             Premium Vehicles,<br className="hidden sm:block" /> Trusted Sellers
                         </h1>
-                        <p className="max-w-md text-sm text-white/90 sm:text-base lg:text-lg">
+                        <p className="max-w-md text-sm text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.55)] sm:text-base lg:text-lg">
                             Buy used Cars, Bikes, SUVs, Trucks, and EVs from trusted sellers across India.
                         </p>
                         <div className="flex flex-wrap gap-2.5 pt-1 sm:gap-3">

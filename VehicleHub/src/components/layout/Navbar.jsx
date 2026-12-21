@@ -1,17 +1,17 @@
 // VehicleHub/VehicleHub/src/components/layout/Navbar.jsx
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate, } from "react-router-dom";
 import {
-    Search, Heart, User, Plus, MapPin, ChevronDown, Menu, X,
+    Search, Heart, User, MapPin, ChevronDown, Menu, X,
     Bell, FileText, ClipboardList, ShoppingCart,
-    HelpCircle, Settings, LogOut, Pencil, LayoutDashboard,Star
+    HelpCircle, Settings, LogOut, Pencil, LayoutDashboard, Store, ShoppingBag, Clock,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext.jsx";
-import { useAuthGate } from "../../context/AuthGateContext.jsx";
 import { dashboardPathFor, notificationsPathFor, normalizeRole } from "../../utils/roleAccess.js";
 import { openSellerArea } from "../../utils/sellerStatus.js";
 import { AvatarImage } from '../ui/AvatarImage.jsx';
+import { getSubscription } from "../../utils/subscription.js";
 
 // Values must match the database: category = Category.name, body = Vehicle.bodyType,
 // fuel = Vehicle.fuelType (see SearchPage filters)
@@ -54,10 +54,22 @@ const profilePathFor = (role) => ({
 
 const hiddenWishlistRoles = ['seller', 'dealer', 'inspector', 'admin'];
 
+// Signed-in account on the 30-day Free Trial -> { label, expired } for the header chip (links to /pricing)
+const trialChipFor = (user) => {
+    const sub = getSubscription(user);
+    if (sub?.status === 'TRIAL_ACTIVE') {
+        const days = Number(sub.daysRemaining);
+        return { expired: false, label: Number.isFinite(days) ? `Free Trial · ${days} ${days === 1 ? 'day' : 'days'} left` : 'Free Trial' };
+    }
+    if (sub?.status === 'TRIAL_EXPIRED' || sub?.blocked) return { expired: true, label: 'Trial expired · Upgrade' };
+    return null;
+};
+
 export const Navbar = () => {
     const { isAuthenticated, user, logout, completeAuth } = useAuth();
     const role = normalizeRole(user?.role || user?.userRole);
     const hideWishlist = isAuthenticated && hiddenWishlistRoles.includes(role);
+    const trialChip = isAuthenticated ? trialChipFor(user) : null;
     const location = useLocation();
     const navigate = useNavigate();
     const [locationOpen, setLocationOpen] = useState(false);
@@ -74,9 +86,47 @@ export const Navbar = () => {
     const [locationMenuPos, setLocationMenuPos] = useState({ top: 0, left: 0 });
     const profileRef = useRef(null);
     const profileBtnRef = useRef(null);
-    const { requireAuth } = useAuthGate();
 
     const hiddenPaths = ["/login", "/register", "/forgot-password"];
+
+    // See-through header over a hero banner.
+    // A page opts in by marking its banner with data-navbar-overlay (HomePage does). While any part of that banner
+    // is still under the header, the header stays transparent (frosted once you start scrolling); after it, the
+    // normal white bar comes back. --navbar-h (header height) lets the banner slide up behind the header.
+    const headerRef = useRef(null);
+    const baseRef = useRef(null); // top row + category row (not the mobile search / menu that open below)
+    const [overHero, setOverHero] = useState(false);
+    const [scrolled, setScrolled] = useState(false);
+
+    useLayoutEffect(() => {
+        const base = baseRef.current;
+        if (!base) return undefined;
+        const root = document.documentElement;
+        const setHeight = () => root.style.setProperty("--navbar-h", `${base.offsetHeight + 1}px`); // + 1px header border
+        setHeight();
+        const ro = new ResizeObserver(setHeight);
+        ro.observe(base);
+        return () => { ro.disconnect(); root.style.removeProperty("--navbar-h"); };
+    }, [location.pathname]);
+
+    useEffect(() => {
+        const update = () => {
+            const hero = document.querySelector("[data-navbar-overlay]");
+            const headerHeight = headerRef.current?.offsetHeight || 0;
+            setOverHero(Boolean(hero) && hero.getBoundingClientRect().bottom > headerHeight + 1);
+            setScrolled(window.scrollY > 8);
+        };
+        const first = requestAnimationFrame(update); // after the page below has rendered
+        window.addEventListener("scroll", update, { passive: true });
+        window.addEventListener("resize", update);
+        return () => {
+            cancelAnimationFrame(first);
+            window.removeEventListener("scroll", update);
+            window.removeEventListener("resize", update);
+        };
+    }, [location.pathname]);
+
+    const overlay = overHero && !mobileMenuOpen && !mobileSearchOpen;
 
     // Dashboard button: each role goes to its own dashboard. Sellers are re-checked with the
     // server (an approval / rejection may have happened since this session started).
@@ -94,10 +144,6 @@ export const Navbar = () => {
         setMobileSearchOpen(false);
         setProfileOpen(false);
     }, [location.pathname]);
-
-    // SELL button: approved sellers -> seller dashboard; everyone else -> seller registration
-    // (which shows "under review" / "rejected" when an application already exists)
-    const redirectToSellerArea = (currentUser) => openSellerArea({ navigate, user: currentUser, completeAuth });
 
     const handleSearch = (e) => {
         e.preventDefault();
@@ -122,16 +168,6 @@ export const Navbar = () => {
             });
         }
         setProfileOpen((v) => !v);
-    };
-
-    // SELL: signed in -> seller area (dashboard if approved, else the application);
-    // visitors go straight to the seller registration form (open to everyone)
-    const handleSellClick = () => {
-        if (isAuthenticated) {
-            redirectToSellerArea(user);
-            return;
-        }
-        navigate('/seller-Register');
     };
 
     // Place the city list right under the location button (viewport coordinates)
@@ -184,7 +220,15 @@ export const Navbar = () => {
     if (hiddenPaths.includes(location.pathname)) return null;
 
     return (
-        <header className="sticky top-0 z-50 w-full overflow-visible overflow-x-hidden border-b border-slate-400/70 bg-white/95 backdrop-blur-xl">
+        <header
+            ref={headerRef}
+            className={`sticky top-0 z-50 w-full overflow-visible overflow-x-hidden border-b transition-[background-color,border-color,backdrop-filter] duration-300 ${overlay
+                ? scrolled
+                    ? "border-white/30 bg-white/50 backdrop-blur-md" // scrolling over the banner: frosted, banner still shows
+                    : "border-transparent bg-transparent" // top of the page: fully transparent
+                : "border-slate-400/70 bg-white/95 backdrop-blur-xl"}`}
+        >
+            <div ref={baseRef}>
             <div className="mx-auto flex max-w-7xl items-center gap-2 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3 lg:px-8">
                 {/* Logo */}
                 <Link to="/" className="flex shrink-0 items-center gap-1.5 sm:gap-2 rounded-lg transition active:scale-95">
@@ -257,23 +301,37 @@ export const Navbar = () => {
                     <Search size={17} />
                 </button>
 
-                {/* Desktop right-side actions */}
-                <div className="cursor-pointer hidden shrink-0 items-center gap-4 lg:flex">
-                    {!hideWishlist && (
-                        <button
-                            onClick={() => (isAuthenticated ? navigate('/buyer/dashboard/wishlist') : requireAuth(() => navigate('/buyer/dashboard/wishlist')))}
-                            className="cursor-pointer flex flex-col items-center gap-0.5 rounded-xl px-3 py-1.5 text-slate-600 transition-all duration-150 hover:bg-slate-50 hover:text-slate-900 active:scale-95"
-                        >
-                            <Heart size={19} />
-                            <span className="text-xs">Wishlist</span>
-                        </button>
-                    )}
-
+                {/* Desktop right-side actions
+                    Signed out: Buyer (-> /register), Login, Seller / Dealer (-> /pricing)
+                    Signed in:  Free-trial chip (trial accounts only), Wishlist (buyers), Alerts, profile */}
+                <div className="hidden shrink-0 items-center gap-2 lg:flex xl:gap-3">
                     {isAuthenticated ? (
                         <>
+                            {trialChip && (
+                                <button
+                                    onClick={() => navigate('/pricing')}
+                                    title="See plans"
+                                    className={`flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-bold transition-all duration-150 active:scale-95 ${trialChip.expired
+                                        ? 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100'
+                                        : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'}`}
+                                >
+                                    <Clock size={13} /> {trialChip.label}
+                                </button>
+                            )}
+
+                            {!hideWishlist && (
+                                <button
+                                    onClick={() => navigate('/buyer/dashboard/wishlist')}
+                                    className="flex cursor-pointer flex-col items-center gap-0.5 rounded-xl px-3 py-1.5 text-slate-600 transition-all duration-150 hover:bg-slate-50 hover:text-slate-900 active:scale-95"
+                                >
+                                    <Heart size={19} />
+                                    <span className="text-xs">Wishlist</span>
+                                </button>
+                            )}
+
                             <button
                                 onClick={() => navigate(notificationsPathFor(role))}
-                                className="cursor-pointer flex flex-col items-center gap-0.5 rounded-xl px-3 py-1.5 text-slate-600 transition-all duration-150 hover:bg-slate-50 hover:text-slate-900 active:scale-95"
+                                className="flex cursor-pointer flex-col items-center gap-0.5 rounded-xl px-3 py-1.5 text-slate-600 transition-all duration-150 hover:bg-slate-50 hover:text-slate-900 active:scale-95"
                             >
                                 <span className="relative">
                                     <Bell size={19} />
@@ -286,34 +344,44 @@ export const Navbar = () => {
                                 <button
                                     ref={profileBtnRef}
                                     onClick={openProfileMenu}
-                                    className="cursor-pointer flex items-center gap-2 rounded-full p-1 transition-all duration-150 hover:bg-slate-100 active:scale-95"
+                                    className="flex cursor-pointer items-center gap-2 rounded-full p-1 transition-all duration-150 hover:bg-slate-100 active:scale-95"
                                 >
                                     <Avatar />
                                 </button>
                             </div>
                         </>
                     ) : (
-                        <button
-                            onClick={() => navigate('/login')}
-                            className="cursor-pointer flex flex-col items-center gap-0.5 rounded-xl px-3 py-1.5 text-slate-600 transition-all duration-150 hover:bg-slate-50 hover:text-slate-900 active:scale-95"
-                        >
-                            <User size={19} />
-                            <span className="text-xs">Login</span>
-                        </button>
-                    )}
+                        <>
+                            <button
+                                onClick={() => navigate('/register')}
+                                className="flex cursor-pointer flex-col items-center gap-0.5 rounded-xl px-3 py-1.5 text-slate-600 transition-all duration-150 hover:bg-slate-50 hover:text-slate-900 active:scale-95"
+                            >
+                                <ShoppingBag size={19} />
+                                <span className="text-xs">Buyer</span>
+                            </button>
 
-                    <button
-                        onClick={() => navigate('/pricing')}
-                        className="cursor-pointer group relative inline-flex items-center rounded-full p-[2px] transition-all duration-200 hover:scale-105 active:scale-95"
-                    >
-                        <span className="absolute inset-0 rounded-full bg-gradient-to-r from-[#001f3f] via-[#001f3f] to-[#002a55]" />
-                        <span className="relative flex items-center gap-2 rounded-full bg-[#001f3f] px-4 py-2 text-white transition-all duration-300 group-hover:bg-[#002a55]">
-                            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-[#001f3f] transition-all duration-300 group-hover:rotate-90">
-                                <Star size={15} className="transition-all duration-300" />
-                            </span>
-                            <span className="text-md font-black tracking-widest text-white">Start Free trail</span>
-                        </span>
-                    </button>
+                            <button
+                                onClick={() => navigate('/login')}
+                                className="flex cursor-pointer flex-col items-center gap-0.5 rounded-xl px-3 py-1.5 text-slate-600 transition-all duration-150 hover:bg-slate-50 hover:text-slate-900 active:scale-95"
+                            >
+                                <User size={19} />
+                                <span className="text-xs">Login</span>
+                            </button>
+
+                            <button
+                                onClick={() => navigate('/pricing')}
+                                className="group relative inline-flex cursor-pointer items-center rounded-full p-[2px] transition-all duration-200 hover:scale-105 active:scale-95"
+                            >
+                                <span className="absolute inset-0 rounded-full bg-gradient-to-r from-[#001f3f] via-[#001f3f] to-[#002a55]" />
+                                <span className="relative flex items-center gap-2 rounded-full bg-[#001f3f] px-4 py-2 text-white transition-all duration-300 group-hover:bg-[#002a55]">
+                                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-[#001f3f] transition-all duration-300 group-hover:rotate-12">
+                                        <Store size={15} />
+                                    </span>
+                                    <span className="whitespace-nowrap text-md font-black tracking-wide text-white">Seller / Dealer</span>
+                                </span>
+                            </button>
+                        </>
+                    )}
                 </div>
 
                 {/* Mobile menu toggle */}
@@ -324,6 +392,30 @@ export const Navbar = () => {
                 >
                     {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
                 </button>
+            </div>
+
+            {/* Category pills — desktop */}
+            <div className={`hidden h-[53px] border-t md:block ${overlay ? "border-transparent" : "border-slate-100"}`}>
+                <div className="mx-auto flex h-full max-w-7xl items-center gap-2 overflow-x-auto px-4 lg:px-8 [&::-webkit-scrollbar]:hidden">
+                    <Link to="/search" className="flex shrink-0 items-center gap-1.5 rounded-full bg-[#002040] px-4 py-1.5 text-sm font-semibold text-white transition-all duration-150 hover:bg-[#001a33] active:scale-95">
+                        <Menu size={14} /> All Vehicles
+                    </Link>
+                    {vehicleCategoryPills.map((cat) => (
+                        <Link
+                            key={cat.label}
+                            to={cat.to}
+                            aria-current={isTabActive(location, cat.to) ? "page" : undefined}
+                            className={`shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-sm transition-all duration-150 active:scale-95 ${isTabActive(location, cat.to)
+                                ? "border-[#001f3f] bg-[#001f3f] font-semibold text-white"
+                                : overlay
+                                    ? "border-white/70 bg-white/80 font-medium text-slate-800 shadow-sm backdrop-blur-sm hover:border-[#001f3f] hover:bg-white"
+                                    : "border-slate-200 text-slate-600 hover:border-[#001f3f] hover:bg-slate-50 hover:text-slate-900"}`}
+                        >
+                            {cat.label}
+                        </Link>
+                    ))}
+                </div>
+            </div>
             </div>
 
             {/* Mobile search bar */}
@@ -347,27 +439,6 @@ export const Navbar = () => {
                     </form>
                 </div>
             )}
-
-            {/* Category pills — desktop */}
-            <div className="hidden border-t border-slate-100 md:block">
-                <div className="mx-auto flex max-w-7xl items-center gap-2 overflow-x-auto px-4 py-2.5 lg:px-8 [&::-webkit-scrollbar]:hidden">
-                    <Link to="/search" className="flex shrink-0 items-center gap-1.5 rounded-full bg-[#002040] px-4 py-1.5 text-sm font-semibold text-white transition-all duration-150 hover:bg-[#001a33] active:scale-95">
-                        <Menu size={14} /> All Vehicles
-                    </Link>
-                    {vehicleCategoryPills.map((cat) => (
-                        <Link
-                            key={cat.label}
-                            to={cat.to}
-                            aria-current={isTabActive(location, cat.to) ? "page" : undefined}
-                            className={`shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-sm transition-all duration-150 active:scale-95 ${isTabActive(location, cat.to)
-                                ? "border-[#001f3f] bg-[#001f3f] font-semibold text-white"
-                                : "border-slate-200 text-slate-600 hover:border-[#001f3f] hover:bg-slate-50 hover:text-slate-900"}`}
-                        >
-                            {cat.label}
-                        </Link>
-                    ))}
-                </div>
-            </div>
 
             {/* Mobile dropdown menu */}
             {mobileMenuOpen && (
@@ -397,59 +468,53 @@ export const Navbar = () => {
                     </div>
 
                     <div className="mt-3 flex flex-col gap-2">
-                        {isAuthenticated && (
+                        {isAuthenticated ? (
                             <>
+                                {trialChip && (
+                                    <button
+                                        onClick={() => navigate('/pricing')}
+                                        className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-bold transition active:scale-[0.98] ${trialChip.expired ? 'border-red-200 bg-red-50 text-red-700' : 'border-amber-200 bg-amber-50 text-amber-800'}`}
+                                    >
+                                        <Clock size={16} /> {trialChip.label}
+                                    </button>
+                                )}
+                                {!hideWishlist && (
+                                    <button onClick={() => navigate('/buyer/dashboard/wishlist')} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50 active:scale-[0.98]">
+                                        <Heart size={16} /> Wishlist
+                                    </button>
+                                )}
                                 <button onClick={() => navigate(notificationsPathFor(role))} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50 active:scale-[0.98]">
-                                    <Bell size={16} /> Notifications
+                                    <Bell size={16} /> Alerts
+                                </button>
+                                <button
+                                    onClick={() => { setProfileOpen(false); navigate(profilePathFor(role)); }}
+                                    className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50 active:scale-[0.98]"
+                                >
+                                    <User size={16} /> My Account
+                                </button>
+                                <button onClick={goToDashboard} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50 active:scale-[0.98]">
+                                    <LayoutDashboard size={16} /> Dashboard
+                                </button>
+                                <button onClick={handleLogout} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-50 active:scale-[0.98]">
+                                    <LogOut size={16} /> Logout
+                                </button>
+                            </>
+                        ) : (
+                            <>
+                                <button onClick={() => navigate('/register')} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50 active:scale-[0.98]">
+                                    <ShoppingBag size={16} /> Buyer
+                                </button>
+                                <button onClick={() => navigate('/login')} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50 active:scale-[0.98]">
+                                    <User size={16} /> Login
+                                </button>
+                                <button
+                                    onClick={() => navigate('/pricing')}
+                                    className="flex items-center justify-center gap-1.5 rounded-full bg-[#002040] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#001a33] active:scale-95"
+                                >
+                                    <Store size={16} /> Seller / Dealer
                                 </button>
                             </>
                         )}
-                        {!hideWishlist && (
-                            <button
-                                onClick={() => (isAuthenticated ? navigate('/buyer/dashboard/wishlist') : requireAuth(() => navigate('/buyer/dashboard/wishlist')))}
-                                className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50 active:scale-[0.98]"
-                            >
-                                <Heart size={16} /> Wishlist
-                            </button>
-                        )}
-                        <button
-                            onClick={() => {
-                                if (isAuthenticated) {
-                                    setProfileOpen(false);
-                                    navigate(profilePathFor(role));
-                                    return;
-                                }
-                                // Sign in -> their own dashboard
-                                setProfileOpen(false);
-                                navigate('/login');
-                            }}
-                            className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50 active:scale-[0.98]"
-                        >
-                            <User size={16} /> {isAuthenticated ? "My Account" : "Login"}
-                        </button>
-                        {/* Dashboard — always enabled, just routes based on registration */}
-                        {isAuthenticated && (
-                            <button
-                                onClick={goToDashboard}
-                                className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm text-slate-700 transition hover:bg-slate-50 active:scale-[0.98]"
-                            >
-                                <LayoutDashboard size={16} /> Dashboard
-                            </button>
-                        )}
-                        {isAuthenticated && (
-                            <button
-                                onClick={handleLogout}
-                                className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-50 active:scale-[0.98]"
-                            >
-                                <LogOut size={16} /> Logout
-                            </button>
-                        )}
-                        <button
-                            onClick={handleSellClick}
-                            className="flex items-center justify-center gap-1.5 rounded-full bg-[#002040] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#001a33] active:scale-95"
-                        >
-                            <Plus size={16} /> SELL
-                        </button>
                     </div>
                 </div>
             )}
