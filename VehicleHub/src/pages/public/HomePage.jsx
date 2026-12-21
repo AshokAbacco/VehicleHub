@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BadgeCheck, Bike, Bolt, BusFront, Car, CarFront, ShieldCheck, Scooter, Sparkles, Truck, MessageSquare, ArrowRight, Loader2, PackageOpen } from "lucide-react";
+import { BadgeCheck, Bike, Bolt, BusFront, Car, CarFront, ShieldCheck, Scooter, Sparkles, Truck, MessageSquare, ArrowRight, Loader2, PackageOpen, Video } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { CompareBar } from "../../hooks/Comparebar.jsx";
@@ -130,11 +130,19 @@ export const HomePage = () => {
                         <div className="flex flex-wrap gap-2.5 pt-1 sm:gap-3">
                             <Link
                                 to="/search"
+                               
                                 className="inline-flex items-center gap-2 rounded-lg bg-[#002040] px-4 py-2.5 text-xs font-bold text-white shadow-xl transition hover:-translate-y-0.5 hover:shadow-2xl sm:px-6 sm:py-3 sm:text-base"
                             >
                                 Browse Vehicles <ArrowRight size={16} />
                             </Link>
-                             
+                            <a
+                                href="https://www.youtube.com/watch?v=JA3dfcpgyyc"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-2 rounded-lg bg-[#002040] px-4 py-2.5 text-xs font-bold text-white shadow-xl transition hover:-translate-y-0.5 hover:shadow-2xl sm:px-6 sm:py-3 sm:text-base"
+                            >
+                                Demo  <Video size={16} />
+                            </a>
                         </div>
                     </div>
                 </div>

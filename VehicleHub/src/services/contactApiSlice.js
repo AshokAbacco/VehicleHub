@@ -9,6 +9,10 @@ export const COMPANY_CONTACT = {
   phone: "+91 99724 52044",
   phoneHref: "tel:+919972452044",
   address: "No. 12, 13 & 12/A, Kirthan Arcade, 3rd Floor, Aditya Nagar, Bangalore – 560097",
+  facebook: "https://www.facebook.com/themotordesk",
+  instagram: "https://www.instagram.com/abaccotechnology/",
+  linkedin: "https://www.linkedin.com/company/abaccotechnology",
+  youtube: "https://www.youtube.com/@AbaccoTechnology"
 };
 
 export const contactApiSlice = apiSlice.injectEndpoints({

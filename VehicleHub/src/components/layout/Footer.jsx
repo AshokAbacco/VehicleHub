@@ -3,6 +3,12 @@ import { useState } from 'react';
 import { Mail, Phone, MapPin, Send, Loader2, CheckCircle2, AlertCircle, TicketCheck, ChevronDown, Settings } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useRaiseSupportTicketMutation, validateContactForm, contactErrorMessage, COMPANY_CONTACT } from '../../services/contactApiSlice.js';
+import {
+    FaFacebookF,
+    FaInstagram,
+    FaLinkedinIn,
+    FaYoutube
+} from 'react-icons/fa';
 
 const quickLinks = [
     { to: '/search', label: 'Browse vehicles' },
@@ -108,7 +114,27 @@ export const Footer = () => {
                         <div className="flex flex-col gap-3 text-sm text-slate-600">
                             {supportLinks.map((link) => <Link key={link.to} to={link.to} className="w-fit hover:text-[#001f3f]">{link.label}</Link>)}
                         </div>
+                         <div>
+                         
+                        <div className="social icons flex gap-4 mt-4 border-t border-slate-200 pt-4">
+                            
+                            <a href={COMPANY_CONTACT.instagram} target="_blank" rel="noopener noreferrer" className="text-slate-600 hover:text-[#001f3f]">
+                                <FaInstagram size={20} />
+                            </a>
+                            <a href={COMPANY_CONTACT.linkedin} target="_blank" rel="noopener noreferrer" className="text-slate-600 hover:text-[#001f3f]">
+                                <FaLinkedinIn size={20} />
+                            </a>
+                            <a href={COMPANY_CONTACT.youtube} target="_blank" rel="noopener noreferrer" className="text-slate-600 hover:text-[#001f3f]">
+                                <FaYoutube size={20} />
+                            </a>
+                            <a href={COMPANY_CONTACT.facebook} target="_blank" rel="noopener noreferrer" className="text-slate-600 hover:text-[#001f3f]">
+                                <FaFacebookF size={20} />
+                            </a>
+                        </div>
                     </div>
+                    </div>
+
+                   
 
                     <div>
                         <h4 className="mb-4 font-semibold text-slate-900">Raise a Ticket</h4>
