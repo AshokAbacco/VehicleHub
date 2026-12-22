@@ -4,7 +4,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import {
     CheckCircle2, ChevronRight, ShieldCheck, Sparkles, Truck,
-    ChevronLeft, Share2, Heart, MapPin, CalendarDays, Fuel, Gauge, EyeOff,
+    MapPin, CalendarDays, Fuel, Gauge, EyeOff,
     Settings2, Palette, FileText, Home, Eye, Phone, Loader2, Clock, XCircle, AlertTriangle, ShoppingBag, Zap, Send, Check, ShieldAlert, MessageSquare, Flag,
 } from 'lucide-react';
 import { useGetVehicleByIdQuery } from '../../services/vehicleApiSlice.js';
@@ -18,6 +18,7 @@ import { useSellerArea } from '../../hooks/useSellerArea.js';
 import { ReportModal } from '../../components/chat/ReportModal.jsx';
 import { toast } from 'react-hot-toast';
 import { PurchaseRequestModal } from '../../components/buyer/PurchaseRequestModal.jsx';
+import { VehicleGallery } from './VehicleGallery.jsx';
 
 const statusMeta = {
     PENDING: {
@@ -85,7 +86,6 @@ export const VehicleDetailPage = () => {
     const [reporting, setReporting] = useState(false);
     const vehicle = data?.data || data;
 
-    const [activeImage, setActiveImage] = useState(0);
     const [savedOverride, setSavedOverride] = useState(null);
     const [showPhone, setShowPhone] = useState(false);
     const { data: wishlistData } = useGetWishlistQuery(undefined, { skip: !isAuthenticated });
@@ -115,6 +115,21 @@ export const VehicleDetailPage = () => {
     // Declined / cancelled requests let the buyer send a fresh offer.
     const requestLocked = ['PENDING', 'ACCEPTED'].includes(vehicleEnquiry?.status);
     const lockedLabel = vehicleEnquiry?.status === 'ACCEPTED' ? 'Request Accepted' : 'Enquiry Sent';
+
+    // Share: phone share sheet where available, otherwise copy the link
+    const handleShare = async () => {
+        const url = window.location.href;
+        try {
+            if (navigator.share) {
+                await navigator.share({ title: vehicle?.title || 'Vehicle', url });
+                return;
+            }
+            await navigator.clipboard.writeText(url);
+            toast.success('Link copied');
+        } catch (err) {
+            if (err?.name !== 'AbortError') toast.error('Could not share this link');
+        }
+    };
 
     const handleWishlist = () => {
         const updateWishlist = async () => {
@@ -228,7 +243,7 @@ export const VehicleDetailPage = () => {
     const nonApprovedMeta = !isPubliclyVisible ? (statusMeta[status] || statusMeta.PENDING) : null;
 
     return (
-        <div className="min-h-screen w-full overflow-x-hidden bg-slate-50 text-slate-900">
+        <div className="min-h-screen w-full overflow-x-clip bg-slate-50 text-slate-900">
             <Helmet>
                 <title>{vehicle.title} | VehicleHub</title>
                 <meta name="description" content={vehicle.description || vehicle.title} />
@@ -262,67 +277,18 @@ export const VehicleDetailPage = () => {
                     <span className="min-w-0 truncate font-medium text-slate-700">{vehicle.title}</span>
                 </nav>
 
-                {/* Image gallery */}
-                <div className="relative mb-6 overflow-hidden rounded-xl border border-slate-200 bg-black">
-                    <div className="relative flex h-[240px] items-center justify-center sm:h-[400px] lg:h-[500px]">
-                        <img src={images[activeImage]} alt={`${vehicle.title} ${activeImage + 1}`} className="h-full w-auto max-w-full object-contain" />
-
-                        <div className="absolute right-4 top-4 flex items-center gap-2">
-                            <button className="flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur transition hover:bg-black/60" aria-label="Share">
-                                <Share2 size={16} />
-                            </button>
-                            <button
-                                onClick={handleWishlist}
-                                className="flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur transition hover:bg-black/60"
-                                aria-label="Save vehicle"
-                            >
-                                <Heart size={16} fill={saved ? 'currentColor' : 'none'} className={saved ? 'text-red-400' : ''} />
-                            </button>
-                        </div>
-
-                        {images.length > 1 && (
-                            <>
-                                <button
-                                    onClick={() => setActiveImage((i) => (i - 1 + images.length) % images.length)}
-                                    className="absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur transition hover:bg-black/60 sm:h-11 sm:w-11"
-                                    aria-label="Previous image"
-                                >
-                                    <ChevronLeft size={22} />
-                                </button>
-                                <button
-                                    onClick={() => setActiveImage((i) => (i + 1) % images.length)}
-                                    className="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur transition hover:bg-black/60 sm:h-11 sm:w-11"
-                                    aria-label="Next image"
-                                >
-                                    <ChevronRight size={22} />
-                                </button>
-                            </>
-                        )}
-
-                        <span className="absolute bottom-3 right-3 rounded-full bg-black/50 px-2.5 py-1 text-xs font-medium text-white backdrop-blur">
-                            {activeImage + 1} / {images.length}
-                        </span>
-                    </div>
-
-                    {images.length > 1 && (
-                        <div className="flex gap-2 overflow-x-auto border-t border-white/10 bg-slate-950 p-2.5 [&::-webkit-scrollbar]:hidden">
-                            {images.map((img, index) => (
-                                <button
-                                    key={index}
-                                    onClick={() => setActiveImage(index)}
-                                    className={`h-12 w-16 shrink-0 overflow-hidden rounded border-2 transition sm:h-14 sm:w-20 ${activeImage === index ? 'border-white' : 'border-transparent opacity-50 hover:opacity-90'}`}
-                                >
-                                    <img src={img} alt={`Thumbnail ${index + 1}`} className="h-full w-full object-cover" />
-                                </button>
-                            ))}
-                        </div>
-                    )}
-                </div>
-
-                <div className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
+                {/* Desktop: photos + details on the left, price card beside the photos on the right (Spinny-style) */}
+                <div className="grid gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
 
                     {/* LEFT COLUMN */}
                     <div className="min-w-0 space-y-5">
+                        <VehicleGallery
+                            images={images}
+                            title={vehicle.title}
+                            saved={saved}
+                            onToggleSave={handleWishlist}
+                            onShare={handleShare}
+                        />
 
                         {/* Title block */}
                         <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
@@ -454,8 +420,10 @@ export const VehicleDetailPage = () => {
                         )}
                     </div>
 
-                    {/* RIGHT COLUMN — hidden on mobile since price/buy now live in the sticky bottom bar there */}
-                    <div className="hidden min-w-0 space-y-4 lg:sticky lg:top-24 lg:block lg:self-start">
+                    {/* RIGHT COLUMN — hidden on mobile since price/buy now live in the sticky bottom bar there.
+                        Sticks just below the navbar (--navbar-h is set by Navbar). The page wrapper uses overflow-x-clip:
+                        overflow-x-hidden would make it the sticky container and push this column down. */}
+                    <div className="hidden min-w-0 space-y-4 lg:sticky lg:top-[calc(var(--navbar-h,96px)+16px)] lg:block lg:self-start">
 
                         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                             <div className="bg-gradient-to-br from-slate-950 via-[#002d4f] to-emerald-900 px-5 py-5 text-white">
