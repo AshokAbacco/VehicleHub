@@ -80,9 +80,19 @@ export const HomePage = () => {
     const electric = (homepageData.electric || []).map(mapListing);
     const latest = (homepageData.latest || []).map(mapListing);
 
-    const currentCategory = activeCategory || categories[0] || "";
-    const categoryVehicles = (byCategory[currentCategory] || []).map(mapListing);
-    const categoryTabs = categories.map((c) => ({ id: c, label: c }));
+    // "All Vehicles" is the first tab and the default: every category's listings together, newest first
+    const ALL_TAB = "__all__";
+    const currentCategory = activeCategory || ALL_TAB;
+    const isAllTab = currentCategory === ALL_TAB;
+    const allCategoryListings = (() => {
+        const seen = new Set();
+        return categories
+            .flatMap((c) => byCategory[c] || [])
+            .filter((v) => (seen.has(v.id) ? false : seen.add(v.id)))
+            .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+    })();
+    const categoryVehicles = (isAllTab ? allCategoryListings : byCategory[currentCategory] || []).map(mapListing);
+    const categoryTabs = [{ id: ALL_TAB, label: "All Vehicles" }, ...categories.map((c) => ({ id: c, label: c }))];
 
     const hasAnyApprovedVehicles = categories.length > 0 || electric.length > 0 || latest.length > 0;
 
@@ -255,8 +265,8 @@ export const HomePage = () => {
                                     tabs={categoryTabs}
                                     activeTab={currentCategory}
                                     onTabChange={setActiveCategory}
-                                    viewAllLink={`/search?category=${currentCategory}&status=APPROVED`}
-                                    viewAllLabel={`View All ${currentCategory}`}
+                                    viewAllLink={isAllTab ? "/search?status=APPROVED" : `/search?category=${encodeURIComponent(currentCategory)}&status=APPROVED`}
+                                    viewAllLabel={isAllTab ? "View All Vehicles" : `View All ${currentCategory}`}
                                 />
                             </section>
                         )}
